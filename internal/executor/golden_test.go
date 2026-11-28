@@ -127,8 +127,8 @@ func vectorBaseImage(t *testing.T, want assembleBase) v1.Image {
 	if string(manifest.Config.MediaType) != want.ConfigMediaType {
 		t.Fatalf("base config media type = %q, want %q", manifest.Config.MediaType, want.ConfigMediaType)
 	}
-	if len(manifest.Layers) != len(want.Layers) {
-		t.Fatalf("base layer count = %d, want %d", len(manifest.Layers), len(want.Layers))
+	if len(manifest.Layers) != 0 {
+		t.Fatalf("base layer count = %d, want 0: the boundary is defined for a zero-layer base", len(manifest.Layers))
 	}
 	rawCfg, err := base.RawConfigFile()
 	if err != nil {

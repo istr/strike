@@ -35,7 +35,8 @@ func TestTrustLayerConformance(t *testing.T) {
 	// predicate. A row nested below a collection ("sealed.artifacts[].digest")
 	// surfaces at a nested position of the published statement rather than as a
 	// predicate field, so it contributes to the section side only. A row absent
-	// from the collect-model (internal "-") is published under its logical id.
+	// from the collect-model, which has no internal path, is published under its
+	// logical id.
 	wantInternal := map[string]map[string]bool{"sealed": {}, "engineDependent": {}, "informational": {}}
 	wantPublished := map[string]map[string]bool{"slsa-provenance": {}, "engine-context": {}, "informational": {}}
 
@@ -47,9 +48,11 @@ func TestTrustLayerConformance(t *testing.T) {
 		key := fieldIter.Selector().Unquoted()
 		entry := fieldIter.Value()
 
-		internal, err := entry.LookupPath(cue.ParsePath("internal")).String()
-		if err != nil {
-			t.Fatalf("field %q: read internal: %v", key, err)
+		internal := ""
+		if iv := entry.LookupPath(cue.ParsePath("internal")); iv.IsConcrete() {
+			if internal, err = iv.String(); err != nil {
+				t.Fatalf("field %q: read internal: %v", key, err)
+			}
 		}
 		published, err := entry.LookupPath(cue.ParsePath("published")).String()
 		if err != nil {
@@ -165,10 +168,12 @@ func TestLayerDecisionProcedure(t *testing.T) {
 
 		// The derived layer must match the section the field occupies in the
 		// collect-model; each section carries the layer of the same name.
-		// Skip fields absent from the collect-model (internal "-").
-		internal, err := entry.LookupPath(cue.ParsePath("internal")).String()
-		if err != nil {
-			t.Fatalf("field %q: read internal: %v", key, err)
+		// Skip fields absent from the collect-model, which have no internal path.
+		internal := ""
+		if iv := entry.LookupPath(cue.ParsePath("internal")); iv.IsConcrete() {
+			if internal, err = iv.String(); err != nil {
+				t.Fatalf("field %q: read internal: %v", key, err)
+			}
 		}
 		section := internal
 		if i := strings.IndexByte(internal, '.'); i >= 0 {

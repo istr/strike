@@ -15,7 +15,6 @@
     "base": {
       "config_json_base64": "eyJhcmNoaXRlY3R1cmUiOiJhbWQ2NCIsImNyZWF0ZWQiOiIwMDAxLTAxLTAxVDAwOjAwOjAwWiIsIm9zIjoibGludXgiLCJyb290ZnMiOnsidHlwZSI6ImxheWVycyIsImRpZmZfaWRzIjpudWxsfSwiY29uZmlnIjp7fX0=",
       "config_media_type": "application/vnd.oci.image.config.v1+json",
-      "layers": [],
       "manifest_media_type": "application/vnd.oci.image.manifest.v1+json"
     },
     "files": {

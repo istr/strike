@@ -37,11 +37,12 @@ func loadVector[T any](t *testing.T, subdir, name string) T {
 }
 
 // updateVectorBlocks reads a vector file, replaces the named top-level blocks
-// with the provided values, and writes the whole vector back in the form
-// canonicalVector renders. The values of the "inputs" block are never
-// modified. A caller passes every block it replaces in one call: reads come
-// from the embedded FS, so a second call would re-read the pre-update bytes
-// and undo the first write.
+// with the provided values, removes a named block whose value is nil, and
+// writes the whole vector back in the form canonicalVector renders. A vector
+// writes no empty block, so a caller passes nil for a block its case leaves
+// empty. The values of the "inputs" block are never modified. A caller passes
+// every block it replaces in one call: reads come from the embedded FS, so a
+// second call would re-read the pre-update bytes and undo the first write.
 func updateVectorBlocks(t *testing.T, subdir, name string, blocks map[string]any) {
 	t.Helper()
 	data, readErr := crossval.FS.ReadFile(subdir + "/" + name)
@@ -53,6 +54,10 @@ func updateVectorBlocks(t *testing.T, subdir, name string, blocks map[string]any
 		t.Fatalf("unmarshal vector for update %s/%s: %v", subdir, name, unmarshalErr)
 	}
 	for key, value := range blocks {
+		if value == nil {
+			delete(raw, key)
+			continue
+		}
 		blockJSON, marshalErr := json.Marshal(value)
 		if marshalErr != nil {
 			t.Fatalf("marshal %s for update %s/%s: %v", key, subdir, name, marshalErr)
@@ -236,12 +241,12 @@ type assembleFileEntry struct {
 
 // assembleBase describes the base image the boundary starts from in wire
 // terms, so an implementation constructs it rather than naming a library
-// artifact.
+// artifact. The base has no layers: the boundary is defined for a zero-layer
+// base only.
 type assembleBase struct {
-	ManifestMediaType string   `json:"manifest_media_type"`
-	ConfigMediaType   string   `json:"config_media_type"`
-	ConfigJSONBase64  string   `json:"config_json_base64"`
-	Layers            []string `json:"layers"`
+	ManifestMediaType string `json:"manifest_media_type"`
+	ConfigMediaType   string `json:"config_media_type"`
+	ConfigJSONBase64  string `json:"config_json_base64"`
 }
 
 type assembleInputs struct {
@@ -253,7 +258,7 @@ type assembleInputs struct {
 // assembleExpected is what every conforming implementation reproduces.
 type assembleExpected struct {
 	ConfigJSONBase64 string   `json:"config_json_base64"`
-	DiffIDs          []string `json:"diff_ids"`
+	DiffIDs          []string `json:"diff_ids,omitempty"`
 }
 
 // assembleGoGGCRReference is not normative: these digests are a property of the

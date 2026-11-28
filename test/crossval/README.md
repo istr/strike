@@ -10,8 +10,11 @@ Go tests and the future Rust verifier.
 
 ## Format
 
-Each JSON file is a test vector with `boundary`, `inputs`, and
-`expected` fields. The CUE schema is in `contract/crossval/crossval.cue`.
+Each JSON file is a test vector with `boundary`, `description`, `inputs`
+and `expected` fields. A vector writes no empty value: a block that a case
+leaves empty is absent, so the `StateDigest` vector without captures has no
+`inputs` and the `RenderKnownHosts` vector that renders nothing has no
+`expected`. The CUE schema is in `contract/crossval/crossval.cue`.
 
 ## Boundaries
 

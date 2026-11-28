@@ -105,9 +105,9 @@ layerOf: {
 	// expected engine identity -- the engine-transport arc closes this), so its row
 	// is deliberately false and the gap is machine-visible.
 	hardenedByDeclaration: bool | *false
-	internal:              string       // path in attestation.cue's #Attestation, or "-" if not in the collect-model
-	published:             #PublishedIn // statement in predicate.cue that carries it
-	rationale:             string       // one-line soundness rationale (human context; not load-bearing)
+	internal?:             string & !="" // path in attestation.cue's #Attestation; absent if not in the collect-model
+	published:             #PublishedIn  // statement in predicate.cue that carries it
+	rationale:             string & !="" // one-line soundness rationale (human context; not load-bearing)
 }
 
 // Section anchors: each top-level section of #Attestation, the published statement
@@ -130,7 +130,7 @@ fields: {
 	// ---- V: CP-sealed canonical bytes (cpSealed) ----
 	laneId: {provenance: "cpSealed", internal: "sealed.laneId", published: "slsa-provenance", rationale: "declared lane scalar"}
 	laneDigest: {provenance: "cpSealed", internal: "sealed.laneDigest", published: "slsa-provenance", rationale: "CP hashes the lane file itself (data CP holds)"}
-	oidc: {provenance: "cpSealed", internal: "-", published: "slsa-provenance", rationale: "declared signing identity; injected at sign time from lane OIDC config (absent from the collect-model)"}
+	oidc: {provenance: "cpSealed", published: "slsa-provenance", rationale: "declared signing identity; injected at sign time from lane OIDC config (absent from the collect-model)"}
 	peers: {provenance: "cpSealed", internal: "sealed.peers", published: "slsa-provenance", rationale: "declared, lane-anchored"}
 
 	// ---- V: CP-verified external observations (cpObserved) ----

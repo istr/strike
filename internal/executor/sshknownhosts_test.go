@@ -358,7 +358,12 @@ func TestRenderKnownHosts_Golden(t *testing.T) {
 			}
 
 			if *update {
-				updateVectorBlocks(t, "sshknownhosts", name, map[string]any{"expected": got})
+				// A case that renders nothing has no expected block.
+				var expected any = got
+				if got.ContentBase64 == "" {
+					expected = nil
+				}
+				updateVectorBlocks(t, "sshknownhosts", name, map[string]any{"expected": expected})
 				return
 			}
 

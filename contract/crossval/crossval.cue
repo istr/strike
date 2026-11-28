@@ -2,7 +2,8 @@
 //
 // This schema defines the format for self-contained test vectors
 // that verify identical behavior across implementations (Go, Rust).
-// Each vector file contains both inputs and expected outputs.
+// Each vector file states the inputs and the expected outputs of one
+// case; a block the case leaves empty is absent.
 //
 // The schema is embedded in the binary: internal/schema builds a crossval
 // root from the embedded contract FS.
@@ -15,6 +16,8 @@
 package crossval
 
 import (
+	"struct"
+
 	"github.com/istr/strike/contract/endpoint"
 	"github.com/istr/strike/contract/lane"
 	"github.com/istr/strike/contract/primitive"
@@ -26,45 +29,48 @@ import (
 	#StateDigestVector | #RenderKnownHostsVector) @go(-)
 
 #AssembleVector: {
-	boundary:    "AssembleImage"
-	description: string
+	boundary!:   "AssembleImage"
+	description: string & !=""
 	inputs: {
 		// The base image the boundary starts from, stated in wire terms so any
 		// implementation constructs it instead of naming a library artifact.
 		// The boundary rebuilds the manifest, so the base contributes its media
-		// types, its config blob and its layer set, and nothing else.
+		// types and its config blob, and nothing else. The boundary is defined
+		// for a zero-layer base only, so the base declares no layer set; a base
+		// with layers needs descriptors and blobs, which is a schema change.
 		base: {
-			manifest_media_type: string
-			config_media_type:   string
+			manifest_media_type: string & !=""
+			config_media_type:   string & !=""
 			// config_json_base64 is the base config blob, byte-exact. Its
 			// sha256 is the config digest a constructing implementation writes
 			// into the base manifest.
 			config_json_base64: primitive.#Base64
-			// The boundary is defined for a zero-layer base only. A base with
-			// layers needs descriptors and blobs, which is a schema change.
-			layers: []
 		}
-		// PackSpec fields (subset used by AssembleImage).
-		spec: {
-			files?: [...lane.#PackFile]
-			config?: lane.#ImageConfig
+		// PackSpec fields (subset used by AssembleImage). Absent when the pack
+		// adds no files, config or annotations to its base.
+		spec?: {
+			files?: [lane.#PackFile, ...lane.#PackFile]
+			config?: lane.#ImageConfig & struct.MinFields(1)
 			annotations?: {
-				[string]: string
-			}
-		}
+				[string]: string & !=""
+			} & struct.MinFields(1)
+		} & struct.MinFields(1)
 		// ref -> {content_base64, mode}.
-		files?: [string]: {
-			content_base64: primitive.#Base64
-			mode:           int
-		}
+		files?: {
+			[string]: {
+				content_base64: primitive.#Base64
+				mode:           int
+			}
+		} & struct.MinFields(1)
 	}
 	// expected is normative: every conforming implementation reproduces it.
 	expected: {
 		// diff_ids is the uncompressed per-layer identity, the only per-layer
 		// key that survives a re-encoding (ADR-046). It is also carried inside
 		// config_json_base64; the separate list localizes a failure to tar
-		// canonicalization rather than to config serialization.
-		diff_ids?: [...primitive.#Digest]
+		// canonicalization rather than to config serialization. Absent when
+		// the boundary appends no layer.
+		diff_ids?: [primitive.#Digest, ...primitive.#Digest]
 		// config_json_base64 is the assembled config blob, byte-exact. It
 		// encodes reference decisions a second implementation must reproduce,
 		// among them the zero creation timestamp and one empty history entry
@@ -86,16 +92,24 @@ import (
 }
 
 #SpecHashVector: {
-	boundary:    "SpecHash"
-	description: string
+	boundary!:   "SpecHash"
+	description: string & !=""
 	inputs: {
-		step: {
-			args?: [...string]
-			env?: [string]: string
-		}
+		// The step fields the hash reads. Absent when the step declares
+		// neither args nor env.
+		step?: {
+			args?: [string, ...string]
+			env?: {
+				[string]: string & !=""
+			} & struct.MinFields(1)
+		} & struct.MinFields(1)
 		image_digest: primitive.#Digest
-		input_hashes?: [string]:  primitive.#Digest
-		source_hashes?: [string]: primitive.#Digest
+		input_hashes?: {
+			[string]: primitive.#Digest
+		} & struct.MinFields(1)
+		source_hashes?: {
+			[string]: primitive.#Digest
+		} & struct.MinFields(1)
 	}
 	expected: {
 		hash: primitive.#Digest
@@ -103,28 +117,41 @@ import (
 }
 
 #AttestationVector: {
-	boundary:    "ValidateAttestation"
-	description: string
+	boundary!:   "ValidateAttestation"
+	description: string & !=""
 	inputs: {
 		attestation: _
 	}
-	expected: {
-		valid: bool
-		if !valid {
-			error_contains: string
-		}
-	}
+	expected: #AttestationValid | #AttestationInvalid
+}
+
+// #AttestationValid expects the attestation of the vector to validate.
+#AttestationValid: {
+	valid!: true
+}
+
+// #AttestationInvalid expects the attestation of the vector to fail
+// validation with an error that contains error_contains.
+#AttestationInvalid: {
+	valid!:         false
+	error_contains: string & !=""
 }
 
 #StateDigestVector: {
-	boundary:    "StateDigest"
-	description: string
-	inputs: {
+	boundary!:   "StateDigest"
+	description: string & !=""
+	// inputs is absent for a case without captures, whose digest is the
+	// SHA-256 of the empty byte sequence.
+	inputs?: {
 		// The capture fields carry the grammars the contract already owns. The
 		// Go fixture decodes name and image as plain strings because
 		// deploy.NewCaptureSnap takes them that way; the schema, not the
 		// fixture, holds every vector to those grammars.
-		captures?: [...{
+		captures: [{
+			name:          primitive.#Identifier
+			image:         primitive.#ImageRef
+			output_base64: primitive.#Base64
+		}, ...{
 			name:          primitive.#Identifier
 			image:         primitive.#ImageRef
 			output_base64: primitive.#Base64
@@ -136,20 +163,19 @@ import (
 }
 
 #RenderKnownHostsVector: {
-	boundary:    "RenderKnownHosts"
-	description: string
+	boundary!:   "RenderKnownHosts"
+	description: string & !=""
 	inputs: {
 		// The front's lane-wide synthetic host key. Every rendered line carries
 		// this key and never the peer's own declared key (ADR-038), so the
 		// output is undefined without it and it is an input to the boundary
 		// rather than a property of the harness.
 		front_key: endpoint.#HostKey
-		peers?: [...endpoint.#Endpoint]
+		peers?: [endpoint.#Endpoint, ...endpoint.#Endpoint]
 	}
-	expected: {
-		// Empty output is the defined result for a peer set with no ssh peer,
-		// which primitive.#Base64 excludes by construction, so this stays a
-		// plain string.
-		content_base64: string
+	// expected is absent for a peer set with no ssh peer: the boundary then
+	// renders nothing.
+	expected?: {
+		content_base64: primitive.#Base64
 	}
 }
