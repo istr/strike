@@ -442,3 +442,19 @@ earlier amendments stand unchanged.
   lane could not name an issuer spelled with the default port. The
   issuer of the OIDC configuration and of a base SBOM signer stays
   opaque until a later decision gives it a type of its own.
+
+## Amendment 2026-11-28 -- the discriminators of a cross-validation vector
+
+This amendment extends the bullet "A discriminator is written" of rule
+(7) of the amendment of 2026-11-20, as the amendment of 2026-11-22 did.
+The earlier amendments stand unchanged.
+
+- The boundary of a cross-validation vector is a discriminator: each
+  vector definition writes it with the required marker, as in
+  `boundary!: "SpecHash"`. A vector without a boundary is rejected by the
+  schema, as it already was by the harness that dispatches on it.
+- The validity of an attestation expectation is a discriminator too. The
+  expectation is a union of two named definitions, which the walk enters
+  as definitions of their own, and the arms write `valid!: true` and
+  `valid!: false`: without the marker, the arm that holds only
+  `valid: true` would accept `{}`.

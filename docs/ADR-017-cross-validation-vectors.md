@@ -209,3 +209,35 @@ the definitions are written:
   embedding it;
 - `#EngineTLS` and `#EngineMTLS` embed `#EngineServerTLS` and are
   exported in the same form.
+
+## Amendment 2026-11-28 -- a vector writes no empty value
+
+The vectors and their schema hold rules (6) and (7) of the amendment of
+2026-11-20 to [ADR-049](ADR-049-type-discipline-internal-seams.md): no
+field holds an empty value, and a defined empty case is an absent field.
+The earlier amendments stand unchanged but for the passage this one
+supersedes.
+
+- Every vector carries `boundary` and `description`, and `inputs` and
+  `expected` where they hold a value. A block a case leaves empty is
+  absent: the `StateDigest` vector without captures has no `inputs`, and
+  its digest is the SHA-256 of the empty byte sequence; the
+  `RenderKnownHosts` vector whose peer set holds no ssh peer has no
+  `expected`, and its output is empty. A runner reads an absent block as
+  the empty value and compares byte for byte as before, so a vector that
+  leaves out `expected` while its boundary renders output fails.
+- The `AssembleImage` base declares no layer set: the boundary is defined
+  for a zero-layer base only, and a field that can only be empty is not
+  declared. The runner checks that the base it constructs has no layers.
+- The expectation of a `ValidateAttestation` vector is one of two
+  definitions: `#AttestationValid`, `valid` true and nothing else, and
+  `#AttestationInvalid`, `valid` false with a non-empty `error_contains`.
+
+**Supersedes, in the decision above:** "with three fields each:
+`boundary`, `inputs`, `expected`" is read as: "each with a `boundary` and
+a `description`, and with `inputs` and `expected` where they hold a
+value".
+
+**Supersedes, in the amendment "inputs are complete, expectations are
+qualified" above:** "an explicit empty layer set" is read as: "no layer
+set, since the base has no layers".
