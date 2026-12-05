@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
 	"github.com/istr/strike/internal/primitive"
 )
@@ -520,29 +521,44 @@ func TestContainerRun_ProfileNotApplied(t *testing.T) {
 }
 
 func TestDetectSocket(t *testing.T) {
+	runtimeDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(runtimeDir, "podman.sock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
-		name          string
-		containerHost string
-		wantErr       bool
+		name    string
+		cfg     config.Engine
+		wantErr bool
 	}{
 		{
 			"https without CA uses system store",
-			"https://ci-host:8080",
+			config.Engine{Host: "https://ci-host:8080"},
 			false,
 		},
 		{
 			"explicit unix socket",
-			"unix:///custom/podman.sock",
+			config.Engine{Host: "unix:///custom/podman.sock"},
 			false,
+		},
+		{
+			"socket discovered under the runtime directory",
+			config.Engine{RuntimeDir: runtimeDir},
+			false,
+		},
+		{
+			"address outside the grammar",
+			config.Engine{Host: "tcp://127.0.0.1:2375"},
+			true,
+		},
+		{
+			"unreadable CA",
+			config.Engine{Host: "https://ci-host:8080", TLSCA: filepath.Join(runtimeDir, "absent.crt")},
+			true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("CONTAINER_HOST", tt.containerHost)
-			t.Setenv("CONTAINER_TLS_CA", "")
-			t.Setenv("CONTAINER_TLS_CERT", "")
-			t.Setenv("CONTAINER_TLS_KEY", "")
-			eng, err := container.New()
+			eng, err := container.New(tt.cfg)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("New() error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -554,11 +570,7 @@ func TestDetectSocket(t *testing.T) {
 }
 
 func TestSystemCAStoreUsedWhenNoPinnedCA(t *testing.T) {
-	t.Setenv("CONTAINER_TLS_CA", "")
-	t.Setenv("CONTAINER_TLS_CERT", "")
-	t.Setenv("CONTAINER_TLS_KEY", "")
-
-	cfg := container.LoadTLSConfig()
+	cfg := container.TLSConfig{}
 	if cfg.IsPinned() {
 		t.Error("expected IsPinned() = false when CA is empty")
 	}
@@ -581,11 +593,7 @@ func TestPinnedCAProducesExclusivePool(t *testing.T) {
 	dir := t.TempDir()
 	writePEM(t, filepath.Join(dir, "ca.crt"), pki.caCertPEM)
 
-	t.Setenv("CONTAINER_TLS_CA", filepath.Join(dir, "ca.crt"))
-	t.Setenv("CONTAINER_TLS_CERT", "")
-	t.Setenv("CONTAINER_TLS_KEY", "")
-
-	cfg := container.LoadTLSConfig()
+	cfg := container.TLSConfig{CAFile: filepath.Join(dir, "ca.crt")}
 	if !cfg.IsPinned() {
 		t.Error("expected IsPinned() = true when CA is set")
 	}
@@ -618,14 +626,10 @@ func TestCATrustTypeInIdentity_Pinned(t *testing.T) {
 }
 
 func TestTCPWithoutCAUsesSystemStore(t *testing.T) {
-	// Without explicit CA, NewFromAddress should succeed (system store fallback).
-	t.Setenv("CONTAINER_TLS_CA", "")
-	t.Setenv("CONTAINER_TLS_CERT", "")
-	t.Setenv("CONTAINER_TLS_KEY", "")
-
-	eng, err := container.NewFromAddress("https://127.0.0.1:9999")
+	// Without explicit CA, New should succeed (system store fallback).
+	eng, err := container.New(config.Engine{Host: "https://127.0.0.1:9999"})
 	if err != nil {
-		t.Fatalf("NewFromAddress should succeed with system store fallback, got: %v", err)
+		t.Fatalf("New should succeed with system store fallback, got: %v", err)
 	}
 	if eng == nil {
 		t.Fatal("expected non-nil engine")
@@ -896,10 +900,7 @@ func TestDetectSocket_XDGRuntime(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			t.Setenv("CONTAINER_HOST", "")
-			t.Setenv("XDG_RUNTIME_DIR", dir)
-
-			got, err := container.DetectSocket()
+			got, err := container.DetectSocket(dir)
 			if err != nil {
 				t.Fatalf("DetectSocket() error = %v", err)
 			}
@@ -911,12 +912,7 @@ func TestDetectSocket_XDGRuntime(t *testing.T) {
 }
 
 func TestDetectSocket_ContainerHostOverride(t *testing.T) {
-	t.Setenv("CONTAINER_HOST", "https://custom-host:9999")
-	t.Setenv("CONTAINER_TLS_CA", "")
-	t.Setenv("CONTAINER_TLS_CERT", "")
-	t.Setenv("CONTAINER_TLS_KEY", "")
-
-	eng, err := container.New()
+	eng, err := container.New(config.Engine{Host: "https://custom-host:9999"})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -1018,8 +1014,6 @@ func TestDemuxLogStream_UnknownStreamType(t *testing.T) {
 }
 
 func TestAuditLogging(t *testing.T) {
-	t.Setenv("STRIKE_AUDIT", "1")
-
 	var buf bytes.Buffer
 	oldWriter := log.Writer()
 	oldFlags := log.Flags()
@@ -1030,9 +1024,9 @@ func TestAuditLogging(t *testing.T) {
 		log.SetFlags(oldFlags)
 	}()
 
-	eng := newTLSTestEngine(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+	eng := startTLSTestEngine(t, http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		rw.WriteHeader(http.StatusOK)
-	}))
+	}), true)
 	if err := eng.Ping(context.Background()); err != nil {
 		t.Fatalf("Ping: %v", err)
 	}

@@ -9,7 +9,8 @@ strike subcommands share one shape: the positional argument is the command's
   now context, not subject -- moves to `--lane`.
 
 The default lane is `./lane.yaml` for both the implicit positional (run /
-validate / dag) and the `--lane` flag (verify).
+validate / dag) and the `--lane` flag (verify). An empty lane file argument is
+an error, and so is a second one.
 
 ## verify
 

@@ -445,6 +445,7 @@ func newLiveRunContext(ctx context.Context, t *testing.T, engine container.Engin
 		laneRoot:       laneRoot,
 		resolverID:     resolverID,
 		laneDir:        laneDir,
+		sourceDate:     clock.Unix(0, 0).UTC(),
 	}
 
 	if capsErr := rc.buildCapsules(ctx); capsErr != nil {

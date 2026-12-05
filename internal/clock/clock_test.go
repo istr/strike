@@ -10,55 +10,39 @@ import (
 	"github.com/istr/strike/internal/clock"
 )
 
-// TestReproducible pins the contract of the reproducible clock: an empty
-// SOURCE_DATE_EPOCH is the Unix epoch, a count of seconds written as
-// "date +%s" prints it is that second, both in UTC, and every other value is
-// an error that names the variable -- no malformed value becomes the epoch
-// (ADR-059 D7). An unset variable reads as an empty one, so the empty case
-// covers both.
+// TestReproducible pins the bound of the reproducible clock: a source date
+// from 0 to the last second of RFC 3339 is that second in UTC, and every
+// other one is an error -- no value outside the range becomes a time
+// (ADR-059 D7). The grammar of SOURCE_DATE_EPOCH is internal/config's.
 func TestReproducible(t *testing.T) {
 	tests := []struct {
-		name    string
-		value   string
-		want    int64
-		wantErr bool
+		name       string
+		sourceDate int64
+		wantErr    bool
 	}{
-		{name: "empty", value: "", want: 0},
-		{name: "zero", value: "0", want: 0},
-		{name: "seconds", value: "1700000000", want: 1700000000},
-		{name: "last second of RFC 3339", value: "253402300799", want: 253402300799},
-		{name: "first second past RFC 3339", value: "253402300800", wantErr: true},
-		{name: "past int64", value: "9223372036854775808", wantErr: true},
-		{name: "negative", value: "-1", wantErr: true},
-		{name: "negative zero", value: "-0", wantErr: true},
-		{name: "plus sign", value: "+1", wantErr: true},
-		{name: "leading zero", value: "01", wantErr: true},
-		{name: "double zero", value: "00", wantErr: true},
-		{name: "fraction", value: "1.5", wantErr: true},
-		{name: "exponent", value: "1e9", wantErr: true},
-		{name: "hexadecimal", value: "0x10", wantErr: true},
-		{name: "underscore", value: "1_000", wantErr: true},
-		{name: "surrounding space", value: " 1 ", wantErr: true},
-		{name: "word", value: "tomorrow", wantErr: true},
+		{name: "zero", sourceDate: 0},
+		{name: "seconds", sourceDate: 1700000000},
+		{name: "last second of RFC 3339", sourceDate: 253402300799},
+		{name: "first second past RFC 3339", sourceDate: 253402300800, wantErr: true},
+		{name: "negative", sourceDate: -1, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("SOURCE_DATE_EPOCH", tt.value)
-			got, err := clock.Reproducible()
+			got, err := clock.Reproducible(tt.sourceDate)
 			if tt.wantErr {
-				if err == nil || !strings.Contains(err.Error(), "SOURCE_DATE_EPOCH") {
-					t.Fatalf("Reproducible() = %v, %v, want an error naming SOURCE_DATE_EPOCH", got, err)
+				if err == nil || !strings.Contains(err.Error(), "253402300799") {
+					t.Fatalf("Reproducible(%d) = %v, %v, want an error naming the bound", tt.sourceDate, got, err)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("Reproducible(): %v", err)
+				t.Fatalf("Reproducible(%d): %v", tt.sourceDate, err)
 			}
-			if want := time.Unix(tt.want, 0); !got.Equal(want) {
-				t.Errorf("Reproducible() = %v, want %v", got, want)
+			if want := time.Unix(tt.sourceDate, 0); !got.Equal(want) {
+				t.Errorf("Reproducible(%d) = %v, want %v", tt.sourceDate, got, want)
 			}
 			if got.Location() != time.UTC {
-				t.Errorf("Reproducible() location = %v, want UTC", got.Location())
+				t.Errorf("Reproducible(%d) location = %v, want UTC", tt.sourceDate, got.Location())
 			}
 		})
 	}

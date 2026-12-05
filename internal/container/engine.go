@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/probe"
@@ -267,26 +268,24 @@ type RuntimeInfo struct {
 	AppArmor   bool   `json:"apparmor"`
 }
 
-// New creates an Engine connected to the container runtime.
-// It auto-detects the socket path unless $CONTAINER_HOST is set.
-func New() (Engine, error) {
-	addr, err := detectSocket()
-	if err != nil {
-		return nil, fmt.Errorf("container engine: %w", err)
-	}
-	return NewFromAddress(addr)
-}
-
-// NewFromAddress creates an Engine connected to a specific address.
-// Supports "unix:///path/to/socket" and "https://host:port". The address is
+// New creates an Engine from the engine settings strike parsed when it
+// started. The engine address is cfg.Host, "unix:///path/to/socket" or
+// "https://host:port"; without one the socket is discovered. The address is
 // parsed once here; every consumer below receives the parsed value.
-func NewFromAddress(addr string) (Engine, error) {
+func New(cfg config.Engine) (Engine, error) {
+	addr := cfg.Host
+	if addr == "" {
+		var err error
+		if addr, err = detectSocket(cfg.RuntimeDir); err != nil {
+			return nil, fmt.Errorf("container engine: %w", err)
+		}
+	}
 	parsed, err := parseEngineAddress(addr)
 	if err != nil {
 		return nil, fmt.Errorf("container engine: %w", err)
 	}
-	tlsCfg := LoadTLSConfig()
-	client, err := newHTTPClient(parsed, tlsCfg)
+	tlsCfg := TLSConfig{CAFile: cfg.TLSCA, CertFile: cfg.TLSCert, KeyFile: cfg.TLSKey}
+	client, err := newHTTPClient(parsed, tlsCfg, cfg.Audit)
 	if err != nil {
 		return nil, fmt.Errorf("container engine %s: %w", addr, err)
 	}
@@ -298,19 +297,16 @@ func NewFromAddress(addr string) (Engine, error) {
 	}, nil
 }
 
-func detectSocket() (string, error) {
-	// 1. Explicit override
-	if host := os.Getenv("CONTAINER_HOST"); host != "" {
-		return host, nil
-	}
-
-	// 2. Rootless sockets under the runtime directory: the one a long-running
+// detectSocket finds the engine socket when no address is configured.
+// runtimeDir is XDG_RUNTIME_DIR, "" when it is unset.
+func detectSocket(runtimeDir string) (string, error) {
+	// 1. Rootless sockets under the runtime directory: the one a long-running
 	// `podman system service` serves on the reference endpoint (ADR-055 D8),
 	// then the one podman's own socket unit serves.
-	if xdg := os.Getenv("XDG_RUNTIME_DIR"); xdg != "" {
+	if runtimeDir != "" {
 		for _, sock := range []string{
-			filepath.Join(xdg, "podman.sock"),
-			filepath.Join(xdg, "podman", "podman.sock"),
+			filepath.Join(runtimeDir, "podman.sock"),
+			filepath.Join(runtimeDir, "podman", "podman.sock"),
 		} {
 			if _, err := probe.Stat(sock); err == nil {
 				return "unix://" + sock, nil
@@ -318,14 +314,14 @@ func detectSocket() (string, error) {
 		}
 	}
 
-	// 3. Fallback rootless socket
+	// 2. Fallback rootless socket
 	uid := strconv.Itoa(os.Getuid())
 	sock := filepath.Join("/run/user", uid, "podman", "podman.sock")
 	if _, err := probe.Stat(sock); err == nil {
 		return "unix://" + sock, nil
 	}
 
-	// 4. Rootful socket
+	// 3. Rootful socket
 	sock = "/run/podman/podman.sock"
 	if _, err := probe.Stat(sock); err == nil {
 		return "unix://" + sock, nil

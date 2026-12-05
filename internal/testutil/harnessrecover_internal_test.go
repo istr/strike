@@ -183,6 +183,12 @@ func TestEngineAddress(t *testing.T) {
 		t.Errorf("engineAddress = %q, want the set address", got)
 	}
 	t.Setenv("CONTAINER_HOST", "")
+	if got := engineAddress(); got != "(CONTAINER_HOST set but empty)" {
+		t.Errorf("engineAddress = %q, want the set but empty marker", got)
+	}
+	if err := os.Unsetenv("CONTAINER_HOST"); err != nil {
+		t.Fatal(err)
+	}
 	if got := engineAddress(); got != "(CONTAINER_HOST unset)" {
 		t.Errorf("engineAddress = %q, want the unset marker", got)
 	}

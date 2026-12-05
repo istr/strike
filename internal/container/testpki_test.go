@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
 )
 
@@ -155,6 +156,13 @@ func writePEM(t *testing.T, path string, data []byte) {
 // The engine verifies the server cert but does NOT present a client cert.
 func newTLSTestEngine(t *testing.T, handler http.Handler) container.Engine {
 	t.Helper()
+	return startTLSTestEngine(t, handler, false)
+}
+
+// startTLSTestEngine is newTLSTestEngine with the request audit of
+// STRIKE_AUDIT=1 switched on by audit.
+func startTLSTestEngine(t *testing.T, handler http.Handler, audit bool) container.Engine {
+	t.Helper()
 	pki := generateTestPKI(t)
 
 	srv := httptest.NewUnstartedServer(handler)
@@ -169,14 +177,10 @@ func newTLSTestEngine(t *testing.T, handler http.Handler) container.Engine {
 	dir := t.TempDir()
 	writePEM(t, filepath.Join(dir, "ca.crt"), pki.caCertPEM)
 
-	t.Setenv("CONTAINER_TLS_CA", filepath.Join(dir, "ca.crt"))
-	t.Setenv("CONTAINER_TLS_CERT", "")
-	t.Setenv("CONTAINER_TLS_KEY", "")
-
 	addr := srv.URL
-	eng, err := container.NewFromAddress(addr)
+	eng, err := container.New(config.Engine{Host: addr, TLSCA: filepath.Join(dir, "ca.crt"), Audit: audit})
 	if err != nil {
-		t.Fatalf("NewFromAddress(%s): %v", addr, err)
+		t.Fatalf("New(%s): %v", addr, err)
 	}
 	return eng
 }
@@ -202,14 +206,15 @@ func newMTLSTestEngine(t *testing.T, handler http.Handler) container.Engine {
 	writePEM(t, filepath.Join(dir, "client.crt"), pki.clientCertPEM)
 	writePEM(t, filepath.Join(dir, "client.key"), pki.clientKeyPEM)
 
-	t.Setenv("CONTAINER_TLS_CA", filepath.Join(dir, "ca.crt"))
-	t.Setenv("CONTAINER_TLS_CERT", filepath.Join(dir, "client.crt"))
-	t.Setenv("CONTAINER_TLS_KEY", filepath.Join(dir, "client.key"))
-
 	addr := srv.URL
-	eng, err := container.NewFromAddress(addr)
+	eng, err := container.New(config.Engine{
+		Host:    addr,
+		TLSCA:   filepath.Join(dir, "ca.crt"),
+		TLSCert: filepath.Join(dir, "client.crt"),
+		TLSKey:  filepath.Join(dir, "client.key"),
+	})
 	if err != nil {
-		t.Fatalf("NewFromAddress(%s): %v", addr, err)
+		t.Fatalf("New(%s): %v", addr, err)
 	}
 	return eng
 }

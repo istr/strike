@@ -145,8 +145,8 @@ args: [/bin/sh, -c, "mkdir -p /out && cp -r /src /out/tree"]   # NEVER
 
 Reproducible time is also load-bearing: never import the stdlib `time`
 package directly; use `internal/clock` (`clock.Wall()` for event timestamps,
-`clock.Reproducible()` for any bytes that reach artifact content). depguard
-rejects direct `time` imports.
+the time `clock.Reproducible` returned when strike started for any bytes that
+reach artifact content). depguard rejects direct `time` imports.
 
 ## Code style
 
@@ -204,11 +204,13 @@ Generated Go types land in
 never hand-edit). See `docs/CUE-WORKFLOW.md` and
 `docs/SPEC-PACKAGE-LAYERING.md`.
 
-Go packages under `internal/`: capsule, clock, closer, container, copier,
-deploy, egress, endpoint, executor, front, lane, mediator, output, primitive,
-probe, provenance, registry, resolver, schema, testutil, transport, verify,
-wire. All container operations go through `container.Engine`
-(`internal/container`). Signing uses ECDSA P-256 in `internal/executor`
+Go packages under `internal/`: capsule, clock, closer, config, container,
+copier, deploy, egress, endpoint, executor, front, lane, mediator, output,
+primitive, probe, provenance, registry, resolver, schema, testutil, transport,
+verify, wire. All container operations go through `container.Engine`
+(`internal/container`). The command line and the environment are parsed once,
+when strike starts, by `internal/config`; no other package reads the
+environment (ADR-049). Signing uses ECDSA P-256 in `internal/executor`
 (`crypto/rand`, never `math/rand`).
 
 Do not create new `internal/` packages without asking (see "Stop and ask").
@@ -224,10 +226,11 @@ make check      # lint + test + vuln + build -- the one pre-commit gate
 ```
 
 Environment: `CONTAINER_HOST` (engine address, `unix://` or `https://`),
-`CONTAINER_TLS_CERT` / `CONTAINER_TLS_KEY` (client mTLS for TCP),
+`CONTAINER_TLS_CERT` / `CONTAINER_TLS_KEY` (client mTLS for TCP, set together),
 `CONTAINER_TLS_CA` (pin CA; system store if unset), `SOURCE_DATE_EPOCH`
-(reproducible builds), `STRIKE_AUDIT` (request audit to stderr),
-`STRIKE_INTEGRATION=0` (skip integration tests). On the development machine
+(reproducible builds), `STRIKE_AUDIT=1` (request audit to stderr),
+`STRIKE_INTEGRATION=0` (skip integration tests; unset or `1` runs them). A
+variable set but empty is an error. On the development machine
 the engine is always up and reachable through `CONTAINER_HOST`; check
 availability only through that socket. The dev container carries the tool set
 `docs/DEVELOPMENT-ENDPOINT-PREMISES.md` lists; report a tool you need and do

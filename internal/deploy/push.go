@@ -103,7 +103,7 @@ func (d *Deployer) executeRegistryDeploy(ctx context.Context, m lane.DeployRegis
 	}
 
 	sboms := map[primitive.Identifier]record.SBOMSet{}
-	imageDoc, imageReferrer, sbomErr := pushImageSBOM(ctx, repo, subject, img, client, imageName)
+	imageDoc, imageReferrer, sbomErr := pushImageSBOM(ctx, repo, subject, img, client, imageName, d.SourceDate)
 	if sbomErr != nil {
 		return nil, fmt.Errorf("registry deploy: %w", sbomErr)
 	}
@@ -267,13 +267,13 @@ func payloadDescriptor(img v1.Image) (v1.Descriptor, error) {
 // catalog (ADR-051 D3/D9) -- and pushes it as an OCI referrer of subject,
 // annotated with the image arm's artifacts name. It returns what
 // pushSBOMDocument returns.
-func pushImageSBOM(ctx context.Context, repo string, subject v1.Descriptor, img v1.Image, client registryClient, artName primitive.Identifier) ([]byte, v1.Descriptor, error) {
+func pushImageSBOM(ctx context.Context, repo string, subject v1.Descriptor, img v1.Image, client registryClient, artName primitive.Identifier, sourceDate clock.Time) ([]byte, v1.Descriptor, error) {
 	fsys, err := flattenImageToFS(img)
 	if err != nil {
 		return nil, v1.Descriptor{}, fmt.Errorf("flatten payload: %w", err)
 	}
 	subjectDigest := primitive.Digest(subject.Digest.String())
-	return pushSBOMDocument(ctx, repo, subject, client, artName, fsys, subjectDigest)
+	return pushSBOMDocument(ctx, repo, subject, client, artName, fsys, subjectDigest, sourceDate)
 }
 
 // regionSBOMs catalogs every file and directory region of the artifacts map
@@ -338,7 +338,7 @@ func (d *Deployer) regionSBOM(ctx context.Context, repo string, subject v1.Descr
 	if err != nil {
 		return nil, v1.Descriptor{}, err
 	}
-	return pushSBOMDocument(ctx, repo, subject, client, artName, fsys, fh.LayerDiffID)
+	return pushSBOMDocument(ctx, repo, subject, client, artName, fsys, fh.LayerDiffID, d.SourceDate)
 }
 
 // pushSBOMDocument catalogs fsys under subjectDigest, pushes the CycloneDX
@@ -346,15 +346,10 @@ func (d *Deployer) regionSBOM(ctx context.Context, repo string, subject v1.Descr
 // name it belongs to, and returns the document, whose sha256 the artifact's
 // sealed record and the sealed statement name (ADR-051 D9, ADR-059 D1), and
 // the referrer's descriptor for the read-after-write (ADR-051 amendment
-// 2026-11-08).
-func pushSBOMDocument(ctx context.Context, repo string, subject v1.Descriptor, client registryClient, artName primitive.Identifier, fsys fs.FS, subjectDigest primitive.Digest) ([]byte, v1.Descriptor, error) {
-	// A run checks the source date before its first step (ADR-059 D7). The
-	// value is read again here, where it is stamped, and is not carried.
-	buildTime, err := clock.Reproducible()
-	if err != nil {
-		return nil, v1.Descriptor{}, err
-	}
-	doc, err := GenerateImageSBOM(fsys, subjectDigest, buildTime)
+// 2026-11-08). The document's timestamp is sourceDate, the source date strike
+// parsed when it started (ADR-015, ADR-059 D7).
+func pushSBOMDocument(ctx context.Context, repo string, subject v1.Descriptor, client registryClient, artName primitive.Identifier, fsys fs.FS, subjectDigest primitive.Digest, sourceDate clock.Time) ([]byte, v1.Descriptor, error) {
+	doc, err := GenerateImageSBOM(fsys, subjectDigest, sourceDate)
 	if err != nil {
 		return nil, v1.Descriptor{}, fmt.Errorf("sbom: %w", err)
 	}

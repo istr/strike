@@ -57,8 +57,8 @@ type ContainerInspectConfigFields struct {
 }
 
 // DetectSocket exposes detectSocket so tests can observe which socket wins.
-func DetectSocket() (string, error) {
-	return detectSocket()
+func DetectSocket(runtimeDir string) (string, error) {
+	return detectSocket(runtimeDir)
 }
 
 // PodmanContainerCreate exposes containerCreate for integration tests.

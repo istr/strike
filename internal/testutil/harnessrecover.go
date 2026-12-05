@@ -102,14 +102,18 @@ func recoverHarness(ctx context.Context, eng container.Engine, dir string) error
 }
 
 // engineAddress reports the engine address the recovery path talked to. An
-// unset variable is reported as unset rather than guessed, because the
-// address is the one fact that distinguishes an absent harness from a query
-// against the wrong engine.
+// unset or a set but empty variable is reported as such rather than guessed,
+// because the address is the one fact that distinguishes an absent harness
+// from a query against the wrong engine.
 func engineAddress() string {
-	if addr := os.Getenv("CONTAINER_HOST"); addr != "" {
-		return addr
+	addr, set := os.LookupEnv("CONTAINER_HOST")
+	switch {
+	case !set:
+		return "(CONTAINER_HOST unset)"
+	case addr == "":
+		return "(CONTAINER_HOST set but empty)"
 	}
-	return "(CONTAINER_HOST unset)"
+	return addr
 }
 
 // composeServices returns the project name and a map from image digest to

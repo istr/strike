@@ -10,7 +10,7 @@
 #   orchestration  I~0.71-0.91 executor, deploy
 #   services       I~0.43-0.67 container, lane, copier, mediator, registry,
 #                              capsule, front, resolver, verify
-#   transport      I=0.22      transport                 (base infrastructure)
+#   transport      I~0.22-0.33 transport, config         (base infrastructure)
 #   concept        I~0.00      endpoint                  (composed contract value types; depends only on primitive)
 #   foundation     I~0.00-0.33 bundle, clock, closer, egress, probe, schema  (no internal deps except contract)
 #   primitive      I=0.00      primitive                 (irreducible contract value vocabulary; no internal deps)
@@ -47,7 +47,9 @@ components:
   primitive:
     in: internal/primitive
   transport:
-    in: internal/transport
+    in:
+      - internal/transport
+      - internal/config
   concept:
     in:
       - internal/endpoint

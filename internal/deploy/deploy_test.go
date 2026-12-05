@@ -39,6 +39,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
 	"github.com/istr/strike/internal/deploy"
 	"github.com/istr/strike/internal/endpoint"
@@ -254,14 +255,10 @@ func newTLSTestEngine(t *testing.T, handler http.Handler) container.Engine {
 		t.Fatalf("write CA cert: %v", writeErr)
 	}
 
-	t.Setenv("CONTAINER_TLS_CA", filepath.Join(dir, "ca.crt"))
-	t.Setenv("CONTAINER_TLS_CERT", "")
-	t.Setenv("CONTAINER_TLS_KEY", "")
-
 	addr := srv.URL
-	eng, engErr := container.NewFromAddress(addr)
+	eng, engErr := container.New(config.Engine{Host: addr, TLSCA: filepath.Join(dir, "ca.crt")})
 	if engErr != nil {
-		t.Fatalf("NewFromAddress(%s): %v", addr, engErr)
+		t.Fatalf("New(%s): %v", addr, engErr)
 	}
 	return eng
 }

@@ -15,26 +15,13 @@ import (
 //
 // For TCP connections, if CAFile is set the specified CA is used exclusively
 // (pinned mode). If CAFile is empty, the system CA store is used as fallback.
-// CertFile and KeyFile are optional (mutual TLS).
-//
-// Environment variables (following Docker/Podman convention):
-//
-//	CONTAINER_TLS_CA    path to CA certificate PEM (optional; system store if unset)
-//	CONTAINER_TLS_CERT  path to client certificate PEM (optional, enables mTLS)
-//	CONTAINER_TLS_KEY   path to client private key PEM (optional, enables mTLS)
+// CertFile and KeyFile are optional (mutual TLS). The paths come from
+// CONTAINER_TLS_CA, CONTAINER_TLS_CERT and CONTAINER_TLS_KEY, which
+// internal/config parses when strike starts.
 type TLSConfig struct {
 	CAFile   string
 	CertFile string
 	KeyFile  string
-}
-
-// LoadTLSConfig reads TLS paths from environment variables.
-func LoadTLSConfig() TLSConfig {
-	return TLSConfig{
-		CAFile:   os.Getenv("CONTAINER_TLS_CA"),
-		CertFile: os.Getenv("CONTAINER_TLS_CERT"),
-		KeyFile:  os.Getenv("CONTAINER_TLS_KEY"),
-	}
 }
 
 // IsPinned returns true if an explicit CA file is configured.

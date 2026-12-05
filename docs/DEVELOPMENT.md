@@ -206,8 +206,8 @@ Unit tests must not require podman, kubectl, or any external binary.
 Container operations are tested against `httptest` mock servers that simulate
 the podman libpod REST API. The engine address grammar admits only `unix://`
 and `https://`, so a mock engine is an httptest server started with TLS whose
-`srv.URL` is passed straight to `container.NewFromAddress`; there is no
-plaintext fallback. The ephemeral-PKI helpers `newTLSTestEngine` and
+`srv.URL` is passed straight to `container.New` as the `Host` of a
+`config.Engine`; there is no plaintext fallback. The ephemeral-PKI helpers `newTLSTestEngine` and
 `newMTLSTestEngine` in `internal/container/testpki_test.go` are the pattern to
 copy.
 
@@ -251,15 +251,21 @@ Integration tests that require external dependencies (podman, a registry)
 run by default and acquire the engine through `testutil.RequireEngine(t)`.
 The engine is a prerequisite: if it is unreachable, the test fails fast with a
 hint to the opt-out rather than skipping silently. Set `STRIKE_INTEGRATION=0`
-to opt out. Do not write per-package engine helpers; call `RequireEngine`:
+to opt out; unset or `1` runs the integration tests, and every other value
+fails them. The engine settings are read from the environment as strike reads
+them. Do not write per-package engine helpers; call `RequireEngine`:
 
 ```go
 func RequireEngine(t *testing.T) container.Engine {
     t.Helper()
-    if os.Getenv("STRIKE_INTEGRATION") == "0" {
+    cfg, run, err := engineConfig()
+    if err != nil {
+        t.Fatal(err)
+    }
+    if !run {
         t.Skip("integration tests disabled (STRIKE_INTEGRATION=0)")
     }
-    eng, err := container.New()
+    eng, err := container.New(cfg)
     if err != nil {
         t.Fatalf("container engine unreachable (%v); set STRIKE_INTEGRATION=0 to skip integration tests", err)
     }

@@ -49,6 +49,7 @@ type runContext struct {
 	stepIndex      map[primitive.Identifier]*lane.Step
 	capsules       map[primitive.Identifier]*capsule.NetworkCapsule // run-step name -> pre-built capsule
 	laneRoot       *os.Root
+	sourceDate     clock.Time // the SBOM timestamp of every deploy, parsed when strike started
 	trust          trustVolumes
 	laneDir        string
 	resolverID     transport.ConnectionIdentity
@@ -175,6 +176,7 @@ func (rc *runContext) executeDeploy(ctx context.Context, step *lane.Step, stepID
 		RegistryTokens:  rc.registryTokens,
 		CAVolume:        rc.trust.ca,
 		StepID:          stepID,
+		SourceDate:      rc.sourceDate,
 	}
 
 	att, err := d.Execute(ctx, step, rc.runtime)

@@ -178,8 +178,9 @@ smallest valid topological order of the step graph -- Kahn's algorithm with
 byte-wise string comparison (Go `sort.Strings`, equivalent to Rust's default
 `Ord` on `&str`) -- so the same graph yields the same `dag.Order` across runs,
 machines, languages, and implementations. All time access is dispatched through
-`internal/clock`: `clock.Reproducible()` for values that end up in artifact
-content bytes, `clock.Wall()` for event receipts and telemetry. Direct imports
+`internal/clock`: the time `clock.Reproducible` returns for the source date
+strike parses when it starts for values that end up in artifact content bytes,
+`clock.Wall()` for event receipts and telemetry. Direct imports
 of the standard-library `time` package are rejected in CI outside that one file.
 Without this property, the cross-implementation verification that the CUE-first
 principle exists to support cannot distinguish correctness from coincidence.

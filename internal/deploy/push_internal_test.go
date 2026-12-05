@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
+	"github.com/istr/strike/internal/clock"
 	"github.com/istr/strike/internal/lane"
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/registry"
@@ -46,7 +48,7 @@ func TestPushSBOMDocumentRefusesTagFallback(t *testing.T) {
 		Digest:    v1.Hash{Algorithm: "sha256", Hex: subjectHex},
 		Size:      2,
 	}
-	_, _, err := pushSBOMDocument(context.Background(), host+"/app", subject, registryClient{rt: srv.Client().Transport}, "image", fstest.MapFS{}, primitive.DigestFromHex(subjectHex))
+	_, _, err := pushSBOMDocument(context.Background(), host+"/app", subject, registryClient{rt: srv.Client().Transport}, "image", fstest.MapFS{}, primitive.DigestFromHex(subjectHex), clock.Unix(0, 0).UTC())
 	if err == nil {
 		t.Fatal("expected an error for a registry without the referrers API, got nil")
 	}
@@ -57,19 +59,33 @@ func TestPushSBOMDocumentRefusesTagFallback(t *testing.T) {
 	}
 }
 
-// TestPushSBOMDocumentRejectsMalformedSourceDate pins that the SBOM path
-// takes the source date from the reproducible clock and returns its error:
-// with a malformed SOURCE_DATE_EPOCH nothing is cataloged and nothing is
-// pushed, and no malformed value becomes the epoch (ADR-059 D7). The registry
-// named here is never dialed. A run fails on the same value before its first
-// step.
-func TestPushSBOMDocumentRejectsMalformedSourceDate(t *testing.T) {
-	t.Setenv("SOURCE_DATE_EPOCH", "tomorrow")
-	_, _, err := pushSBOMDocument(context.Background(), "registry.invalid/app", v1.Descriptor{}, registryClient{}, "image", fstest.MapFS{}, primitive.DigestFromHex(strings.Repeat("ab", 32)))
-	if err == nil || !strings.Contains(err.Error(), "SOURCE_DATE_EPOCH") {
-		t.Fatalf("err = %v, want an error naming SOURCE_DATE_EPOCH", err)
+// TestPushSBOMDocumentFailsBeforeAnyWrite pins that the SBOM path returns the
+// error of a catalog it cannot walk and of a target it cannot name, and
+// writes nothing: the registry named here is never dialed.
+func TestPushSBOMDocumentFailsBeforeAnyWrite(t *testing.T) {
+	tests := []struct {
+		fsys       fs.FS
+		name       string
+		repo       string
+		wantPrefix string
+	}{
+		{name: "catalog error", fsys: unreadableFS{}, repo: "registry.invalid/app", wantPrefix: "sbom: catalog filesystem: "},
+		{name: "target outside the grammar", fsys: fstest.MapFS{}, repo: "registry.invalid/App", wantPrefix: "attach sbom to "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, err := pushSBOMDocument(context.Background(), tt.repo, v1.Descriptor{}, registryClient{}, "image", tt.fsys, primitive.DigestFromHex(strings.Repeat("ab", 32)), clock.Unix(0, 0).UTC())
+			if err == nil || !strings.HasPrefix(err.Error(), tt.wantPrefix) {
+				t.Fatalf("err = %v, want an error starting %q", err, tt.wantPrefix)
+			}
+		})
 	}
 }
+
+// unreadableFS is a filesystem whose every open fails.
+type unreadableFS struct{}
+
+func (unreadableFS) Open(string) (fs.File, error) { return nil, fs.ErrPermission }
 
 // TestReadRegistryTokensChecksBeforeUse proves the fail-closed checks on the
 // registry token at run start (ADR-058 D3, D4, amendment 2026-11-08): a token

@@ -725,3 +725,31 @@ func TestPlanFlagsDynamicExecutables(t *testing.T) {
 		t.Fatalf("flags = %q, want %q", got, want)
 	}
 }
+
+// TestNewEngine pins that the tool reads the engine settings as strike reads
+// them: an engine address is taken as given, and a set but empty one is an
+// error that names it. No case reaches an engine.
+func TestNewEngine(t *testing.T) {
+	tests := []struct {
+		name    string
+		wantErr string
+		environ []string
+	}{
+		{name: "unix socket", environ: []string{"CONTAINER_HOST=unix:///run/test.sock"}},
+		{name: "empty host", environ: []string{"CONTAINER_HOST="}, wantErr: "CONTAINER_HOST is set but empty"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			eng, err := newEngine(tt.environ)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("newEngine error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || eng == nil {
+				t.Fatalf("newEngine = %v, %v; want an engine", eng, err)
+			}
+		})
+	}
+}

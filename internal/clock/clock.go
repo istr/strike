@@ -13,8 +13,6 @@ package clock
 import (
 	"context"
 	"fmt"
-	"os"
-	"strconv"
 	"time"
 )
 
@@ -51,7 +49,7 @@ const (
 //   - test fixtures with short validity windows
 //
 // Do NOT use for any value whose bytes end up in artifact content.
-// For that, use Reproducible().
+// For that, use the time Reproducible returns.
 func Wall() Time {
 	return time.Now()
 }
@@ -61,22 +59,16 @@ func Wall() Time {
 const maxSourceDateEpoch int64 = 253402300799
 
 // Reproducible returns the time to stamp into reproducible artifact
-// content: SOURCE_DATE_EPOCH in UTC, or Unix epoch 0 in UTC when the
-// variable is unset or empty. A set value must be a count of seconds
-// from 0 to maxSourceDateEpoch, written in decimal digits without sign
-// or leading zero, as "date +%s" prints it. Every other value is an
-// error: no malformed value becomes the epoch (ADR-059 D7). The return
-// value never depends on when strike runs, only on its input environment.
-func Reproducible() (Time, error) {
-	s := os.Getenv("SOURCE_DATE_EPOCH")
-	if s == "" {
-		return Unix(0, 0).UTC(), nil
+// content for a source date of sourceDate seconds since the Unix epoch, in
+// UTC. A source date outside 0 to maxSourceDateEpoch is an error: no value
+// RFC 3339 cannot express becomes a time (ADR-059 D7). strike parses the
+// source date once, when it starts, and calls Reproducible once with it
+// (ADR-015); the return value never depends on when strike runs.
+func Reproducible(sourceDate int64) (Time, error) {
+	if sourceDate < 0 || sourceDate > maxSourceDateEpoch {
+		return Time{}, fmt.Errorf("the source date is not a count of seconds from 0 to %d", maxSourceDateEpoch)
 	}
-	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n < 0 || n > maxSourceDateEpoch || strconv.FormatInt(n, 10) != s {
-		return Time{}, fmt.Errorf("SOURCE_DATE_EPOCH is set and is not a count of seconds from 0 to %d in decimal digits without sign or leading zero", maxSourceDateEpoch)
-	}
-	return Unix(n, 0).UTC(), nil
+	return Unix(sourceDate, 0).UTC(), nil
 }
 
 // Since returns the wall-clock duration elapsed since t. Thin wrapper

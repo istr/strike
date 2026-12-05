@@ -63,6 +63,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/istr/strike/internal/closer"
+	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/registry"
@@ -195,7 +196,7 @@ func run(ctx context.Context, version string, dry bool) error {
 	}
 	// The engine reports its platform before anything is written, so an
 	// engine that is not there leaves the tree as it was.
-	engine, err := container.New()
+	engine, err := newEngine(os.Environ())
 	if err != nil {
 		return err
 	}
@@ -207,6 +208,16 @@ func run(ctx context.Context, version string, dry bool) error {
 	}
 	log.Print("rebuild the dev container, then run make check")
 	return nil
+}
+
+// newEngine returns the engine of the settings environ holds, in the form
+// os.Environ returns, read as strike reads them.
+func newEngine(environ []string) (container.Engine, error) {
+	cfg, err := config.ParseEngine(environ)
+	if err != nil {
+		return nil, err
+	}
+	return container.New(cfg)
 }
 
 // newUpgrader returns an upgrader that follows the references starting with

@@ -54,11 +54,9 @@ func liveStatement(i int) ([]byte, string) {
 // The harness is a prerequisite: the test runs by default and fails fast
 // when it is down; set STRIKE_INTEGRATION=0 to skip.
 func TestKeylessLive(t *testing.T) {
-	if os.Getenv("STRIKE_INTEGRATION") == "0" {
-		t.Skip("integration tests disabled (STRIKE_INTEGRATION=0)")
-	}
+	engine := testutil.RequireEngine(t)
 	harness := testutil.HarnessDir(t)
-	testutil.RequireHarness(t, testutil.RequireEngine(t), harness)
+	testutil.RequireHarness(t, engine, harness)
 	caddyRoot := filepath.Join(harness, "pki", "caddy-root.crt")
 	rekorPub := filepath.Join(harness, "pki", "rekor-ed25519-pub.pem")
 	tsaChain := filepath.Join(harness, "pki", "tsa-certchain.pem")

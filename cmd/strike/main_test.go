@@ -2,33 +2,38 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/istr/strike/internal/clock"
 )
 
-// TestCmdRunChecksSourceDateFirst pins the run-start check of ADR-059 D7: a
-// malformed SOURCE_DATE_EPOCH fails the run before the lane is read, and so
-// before any step starts and any deploy pushes. The lane path names no file:
-// with a well-formed or an empty value the same run fails on that path
-// instead, which shows the order of the two checks. No case reaches an
-// engine.
-func TestCmdRunChecksSourceDateFirst(t *testing.T) {
+// TestCmdRunValidatesTheLaneFirst pins that a run reads and validates its
+// lane before it reaches the engine: a lane path that names no file fails the
+// run on that path, and a lane file that does not parse fails it on the
+// parse. The source date is parsed before cmdRun is called. No case reaches
+// an engine.
+func TestCmdRunValidatesTheLaneFirst(t *testing.T) {
+	dir := t.TempDir()
+	unparsable := filepath.Join(dir, "unparsable.yaml")
+	if err := os.WriteFile(unparsable, []byte("steps: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
-		name    string
-		value   string
-		wantErr string
+		name string
+		path string
+		want string
 	}{
-		{name: "malformed", value: "tomorrow", wantErr: "SOURCE_DATE_EPOCH"},
-		{name: "well-formed", value: "1700000000", wantErr: "absent.yaml"},
-		{name: "empty", value: "", wantErr: "absent.yaml"},
+		{name: "absent lane", path: filepath.Join(dir, "absent.yaml"), want: "absent.yaml"},
+		{name: "unparsable lane", path: unparsable, want: "yaml parse"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("SOURCE_DATE_EPOCH", tt.value)
-			err := cmdRun(context.Background(), filepath.Join(t.TempDir(), "absent.yaml"), nil)
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("err = %v, want an error containing %q", err, tt.wantErr)
+			err := cmdRun(context.Background(), tt.path, nil, clock.Unix(0, 0).UTC())
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want an error containing %q", err, tt.want)
 			}
 		})
 	}

@@ -196,6 +196,7 @@ type Deployer struct {
 	ArtifactRefs    map[primitive.Identifier]lane.ArtifactRef                                                   // deploy artifacts map: name -> image arm or region (ADR-051 D9)
 	produceBundles  func(ctx context.Context, eps lane.KeylessEndpoints, statements [][]byte) ([][]byte, error) // test seam; nil selects the real keyless chain
 	wait            func(ctx context.Context, d clock.Duration) error                                           // test seam; nil selects clock.Wait, the wait between the reads of the read-after-write
+	SourceDate      clock.Time                                                                                  // the SBOM timestamp: the source date strike parsed when it started (ADR-015, ADR-059 D7)
 	Keyless         lane.Keyless                                                                                // lane-declared keyless config (ADR-040 D2, ADR-041); .Endpoints dials Fulcio, Rekor v2, TSA; .TrustRoot/.TrustRootRef carry the verify anchor
 	LaneID          primitive.Identifier
 	LaneDigest      primitive.Digest     // prefixed "sha256:<hex>" over the lane file bytes; sealed as laneDigest

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -13,6 +14,7 @@ import (
 	"github.com/istr/strike/internal/capsule"
 	"github.com/istr/strike/internal/clock"
 	"github.com/istr/strike/internal/closer"
+	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
 	"github.com/istr/strike/internal/deploy"
 	"github.com/istr/strike/internal/endpoint"
@@ -52,41 +54,35 @@ func main() {
 	log.SetFlags(0)
 	log.SetOutput(fatalWriter{os.Stderr})
 
-	if len(os.Args) < 2 {
+	// The command line and the environment are parsed here, once; every
+	// component below receives its part of the result (ADR-049).
+	cfg, err := config.Parse(os.Args[1:], os.Environ())
+	if errors.Is(err, config.ErrUsage) {
 		log.Print(usage)
 		os.Exit(1)
 	}
-
-	// verify has its own flag-bearing arg layout.
-	if os.Args[1] == "verify" {
-		cmdVerify(os.Args[2:])
-		return
+	if err != nil {
+		log.Fatalf("error: %v", err)
 	}
 
-	laneFile := "lane.yaml"
-	if len(os.Args) >= 3 {
-		laneFile = os.Args[2]
-	}
-
-	switch os.Args[1] {
+	switch cfg.Command {
+	case "verify":
+		cmdVerify(cfg.VerifyArgs)
 	case "validate":
-		cmdValidate(laneFile)
+		cmdValidate(cfg.LaneFile)
 	case "dag":
-		cmdDAG(laneFile)
+		cmdDAG(cfg.LaneFile)
 	case "run":
 		ctx := context.Background()
-		engine := initEngine(ctx)
-		if err := cmdRun(ctx, laneFile, engine); err != nil {
-			log.Fatalf("error: %v", err)
+		engine := initEngine(ctx, cfg.Engine)
+		if runErr := cmdRun(ctx, cfg.LaneFile, engine, cfg.SourceDate); runErr != nil {
+			log.Fatalf("error: %v", runErr)
 		}
-	default:
-		log.Print(usage)
-		os.Exit(1)
 	}
 }
 
-func initEngine(ctx context.Context) container.Engine {
-	engine, err := container.New()
+func initEngine(ctx context.Context, cfg config.Engine) container.Engine {
+	engine, err := container.New(cfg)
 	if err != nil {
 		log.Fatalf("error: %v", err)
 	}
@@ -193,14 +189,10 @@ func cmdDAG(path string) {
 // returns rather than exiting so that the teardown it defers -- capsule
 // stop, trust-volume removal, front and CA close -- runs on every path,
 // including a failed run. The caller turns the error into the exit code.
-func cmdRun(ctx context.Context, path string, engine container.Engine) error {
-	// The source date is a property of the run's environment, not of the
-	// lane, so it is checked first: a malformed SOURCE_DATE_EPOCH fails the
-	// run before the lane is read, any step starts or any deploy pushes
-	// (ADR-059 D7). The deploy reads the value again where it stamps it.
-	if _, err := clock.Reproducible(); err != nil {
-		return err
-	}
+// sourceDate is the source date strike parsed when it started; a malformed
+// SOURCE_DATE_EPOCH has failed strike before the lane is read (ADR-059 D7),
+// and the deploy stamps the value it is handed.
+func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDate clock.Time) error {
 	fp, p, laneDigest, idx, dag, err := validateLane(path)
 	if err != nil {
 		return err
@@ -253,6 +245,7 @@ func cmdRun(ctx context.Context, path string, engine container.Engine) error {
 		laneRoot:       laneRoot,
 		resolverID:     resolverID,
 		laneDir:        laneDir,
+		sourceDate:     sourceDate,
 	}
 
 	if capsErr := rc.buildCapsules(ctx); capsErr != nil {

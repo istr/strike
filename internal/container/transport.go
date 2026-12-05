@@ -7,7 +7,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/istr/strike/internal/clock"
@@ -67,8 +66,9 @@ func parseEngineAddress(addr string) (engineAddress, error) {
 // socket file's own and the request never reaches a network. Everything else
 // is https: if an explicit CA is configured, only that CA is trusted (pinned
 // mode), otherwise the system CA store is used. mTLS is used when client cert
-// and key are provided.
-func newHTTPClient(addr engineAddress, tlsCfg TLSConfig) (*http.Client, error) {
+// and key are provided. audit wraps the transport in the request audit
+// (ADR-014).
+func newHTTPClient(addr engineAddress, tlsCfg TLSConfig, audit bool) (*http.Client, error) {
 	transport := &http.Transport{
 		DisableCompression: true,
 		MaxIdleConns:       10,
@@ -89,7 +89,7 @@ func newHTTPClient(addr engineAddress, tlsCfg TLSConfig) (*http.Client, error) {
 	}
 
 	var rt http.RoundTripper = transport
-	if os.Getenv("STRIKE_AUDIT") != "" {
+	if audit {
 		rt = &auditTransport{inner: transport}
 	}
 
