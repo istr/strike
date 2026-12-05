@@ -155,3 +155,42 @@ unset `SOURCE_DATE_EPOCH` is the Unix epoch in UTC, as before; a set but
 empty one is malformed."; and "is Unix epoch zero in UTC when unset or
 empty, and an error when malformed" is read as: "is Unix epoch zero in
 UTC when unset, and an error when set but empty or malformed".
+
+## Amendment 2026-12-05 -- `clock.Reproducible` takes the source date strike parsed when it started (ADR-049)
+
+The amendment of 2026-11-17 has `clock.Reproducible()` read
+`SOURCE_DATE_EPOCH` each time it is called: once when a run starts and
+again at every SBOM document it stamps. Rule (1) of
+[ADR-049](ADR-049-type-discipline-internal-seams.md), as amended on
+2026-12-05, moves every read of the environment to the start of strike.
+From this date:
+
+- `internal/clock` reads no environment. `internal/config` reads
+  `SOURCE_DATE_EPOCH` once, when strike starts, and accepts a set value
+  written as `date +%s` prints it, in decimal digits without sign or
+  leading zero. It calls `clock.Reproducible(sourceDate int64)` once
+  with the count, or with 0 when the variable is unset.
+- `clock.Reproducible(sourceDate int64)` returns a time and an error. It
+  keeps the bound of the amendment of 2026-11-17: a count from 0 to
+  253402300799 seconds (9999-12-31T23:59:59Z) is that second in UTC, and
+  every other count is an error. The parser names the variable in the
+  errors of both checks.
+- A failed check fails strike when it starts, before it reads a lane,
+  whatever the command. The time `clock.Reproducible` returned is carried
+  to the deploy, which stamps it into the SBOM document and reads
+  nothing.
+
+The surface of the package gains no symbol.
+
+**Supersedes, in the Decision above:** "`clock.Reproducible()` -- the
+time to stamp into reproducible artifact content. Reads
+`SOURCE_DATE_EPOCH`" is read as: "`clock.Reproducible(sourceDate)` -- the
+time to stamp into reproducible artifact content, for the source date
+`internal/config` parsed". **In the amendment of 2026-11-17 above:** the
+bullet "`strike run` calls it before it reads the lane, ... No value is
+carried from the first call to the second." is read as: "strike calls it
+once, when it starts, before it reads a lane, so a malformed value fails
+strike before any step starts and any deploy pushes. The deploy stamps
+the time that call returned, which is carried to it."; and the form of a
+set value is checked by `internal/config`, its bound by
+`clock.Reproducible`.

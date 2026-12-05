@@ -89,3 +89,20 @@ incident response, operators turn it on.
   secrets that flow through them are not stringified to log output)
 - Code is liability (one wrapper, one log format, no abstraction
   for "audit framework")
+
+## Amendment 2026-12-05 -- `STRIKE_AUDIT` is `1` or unset (ADR-049)
+
+The Decision registers the audit transport when `STRIKE_AUDIT` is set to
+any non-empty value, and the engine client read the variable each time it
+was built. Rule (1) of
+[ADR-049](ADR-049-type-discipline-internal-seams.md), as amended on
+2026-11-20 and 2026-12-05, has one parser read each value from the
+environment once, when strike starts, and reject a set but empty one.
+From this date `internal/config` reads `STRIKE_AUDIT` when strike starts:
+unset is no audit log, `1` registers the audit transport, and every other
+value, the empty string included, is an error that names the variable.
+The engine client is handed the result and reads no environment.
+
+**Supersedes, in the Decision above:** "when the environment variable
+`STRIKE_AUDIT` is set (any non-empty value)" is read as: "when the
+environment variable `STRIKE_AUDIT` is `1`".

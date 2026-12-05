@@ -458,3 +458,44 @@ The earlier amendments stand unchanged.
   as definitions of their own, and the arms write `valid!: true` and
   `valid!: false`: without the marker, the arm that holds only
   `valid: true` would accept `{}`.
+
+## Amendment 2026-12-05 -- (1): the command line and the environment are parsed once, when strike starts
+
+Rule (1) gives each value from the environment one owning parser at its
+point of entry. Until this date the point of entry was wherever a value
+was used: the engine client read its variables each time an engine was
+built, and the source date was read when a run started and again at
+every SBOM it stamped, so a value could change during a run. From this
+date the point of entry is the start of strike:
+
+- One package, `internal/config`, parses the command line and the
+  environment. `cmd/strike` calls it once, before it reads a lane, with
+  its arguments and the environment as `os.Environ` returns it. Each
+  component receives its part of the result as a parameter; no package
+  below the entry point reads the environment, and no value is read
+  twice.
+- Every variable the package reads is checked for every command,
+  whether the command uses it or not. A variable that is set but empty
+  is an error that names it, as the sharpening of rule (1) of the
+  amendment of 2026-11-20 rules; no message carries a value.
+- The package checks the form of each input: that it is not empty, that
+  `CONTAINER_TLS_CERT` and `CONTAINER_TLS_KEY` are set together or not
+  at all, that `STRIKE_AUDIT` is unset or `1`
+  ([ADR-014](ADR-014-audit-transport.md)), and the grammar of
+  `SOURCE_DATE_EPOCH` ([ADR-015](ADR-015-internal-clock-dispatch.md)).
+  A value with a parser of its own keeps it: the engine address is
+  parsed by `internal/container`, which also discovers the socket when
+  no address is set and is handed `XDG_RUNTIME_DIR` for it.
+- The lane file is the one positional argument of `run`, `validate` and
+  `dag`, `lane.yaml` when there is none; an empty one and a second one
+  are errors.
+- The test scaffolding and the upgrade tool read the engine settings
+  through the same parser. `STRIKE_INTEGRATION` belongs to the test
+  scaffolding and is read there: unset or `1` runs the integration
+  tests, `0` skips them, and every other value fails them.
+- `internal/config` imports `internal/clock` alone, so by the criterion
+  of [ADR-044](ADR-044-tier-assignment-criterion.md) it sits in the
+  transport tier.
+
+The flags of `verify`, the secret sources a lane names and
+`SSH_AUTH_SOCK` come under this rule in amendments of their own.
