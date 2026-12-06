@@ -398,3 +398,23 @@ Failing closed with a clear diagnostic before any container starts:
   processes, no per-field trust tags).
 - Enforcement is structural, not discretionary (the command allowlist, the
   fail-closed token, the topology egress; no per-peer opt-out, no ambient default).
+
+## Amendment 2026-12-06 -- D3: the host ssh-agent socket is read when the run starts
+
+D3 has the upstream client identity come from the host ssh-agent and
+leaves open when strike reads `SSH_AUTH_SOCK`, the variable that names its
+socket. Until this date the capsule read it at each upstream connection,
+so a missing agent surfaced inside a step, after the steps before it had
+run. From this date, under
+[ADR-049](ADR-049-type-discipline-internal-seams.md) rule (1) as amended
+on 2026-12-06:
+
+- A run reads `SSH_AUTH_SOCK` once, after it reads the lane and before
+  anything else, and only for a lane in which a step declares an ssh
+  peer. An unset and a set but empty variable fail the run before its
+  first step, with the message `step "<step>": ssh peer "<host>" declared
+  but SSH_AUTH_SOCK not set in strike process environment`, or
+  `set but empty` in place of `not set`.
+- The run hands the socket to the capsule of every step with an ssh peer,
+  which dials it for each upstream connection; the dial keeps its checks
+  of the path, the socket type and its owner.

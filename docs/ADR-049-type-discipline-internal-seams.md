@@ -529,3 +529,27 @@ lane is read, so they are read right after it. From this date:
   the lane uses.
 
 `SSH_AUTH_SOCK` comes under this rule in an amendment of its own.
+
+## Amendment 2026-12-06 -- (1): SSH_AUTH_SOCK is read before the first step, and a lint rule holds the environment at the entry point
+
+The amendments of 2026-12-05 moved every read of the command line and of
+the environment to the start of strike and the secrets a lane names to the
+start of its run, and left `SSH_AUTH_SOCK` to an amendment of its own.
+From this date:
+
+- A run reads `SSH_AUTH_SOCK` once, with the secrets of its lane, after it
+  reads the lane and before anything else, and only for a lane in which a
+  step declares an ssh peer: the variable names the socket of the host
+  ssh-agent those peers authenticate through
+  ([ADR-038](ADR-038-protocol-mediated-ssh.md) D3, amendment 2026-12-06).
+  An unset and a set but empty variable fail the run before its first
+  step, with a message that names the step and the peer. The socket keeps
+  its parser: the dial checks the path, the socket type and its owner.
+- A forbidigo rule forbids reading the environment and writing to it
+  outside the entry point `cmd/strike/main.go`, the test scaffolding
+  `internal/testutil` and the upgrade tool `tools/upgrade`: `os.Getenv`,
+  `os.LookupEnv`, `os.Environ`, `os.ExpandEnv`, `os.Setenv`, `os.Unsetenv`,
+  `os.Clearenv` and their `syscall` counterparts. A component takes its
+  part of the environment as a parameter, and strike adds nothing to its
+  environment, a secret included. `t.Setenv` in a test is not matched: it
+  restores the variable when the test ends.
