@@ -964,3 +964,14 @@ builder stage is on `docker.io`; D3's `cgr.dev` rule reaches it through
 item-0062, subject to the same availability measurement." is read as: "The
 bootstrap Containerfile's builder stage is composed from `cgr.dev` images
 under D3, measured and applied together with the dev container (item-0151)."
+
+## Amendment 2026-12-05 -- B6: the controller reads the token when the run starts (ADR-058 D4)
+
+[ADR-058](ADR-058-registry-client-identity-workload-token.md) D4, as
+amended on 2026-12-05, reads and checks the builder token once, when the
+lane run starts, before its first step.
+
+**Supersedes, in B6 of the amendment of 2026-10-24 above:** "The
+controller reads the token from its environment at the deploy" is read
+as: "The controller reads the token from the environment it read when it
+started, before the first step".

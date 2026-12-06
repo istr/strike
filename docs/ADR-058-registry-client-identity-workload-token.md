@@ -672,3 +672,26 @@ target.
   when that host redirects blob reads.
 - Under geo-replication, the read-after-write covers only the replica
   the producer reaches.
+
+## Amendment 2026-12-05 -- D4: the builder token is read and checked when the run starts
+
+The amendment of 2026-11-08 reads and checks the registry token once, when
+the lane run starts. From this date the builder token is read and checked
+there too. A run reads every secret the lane declares once, after it reads
+the lane and before its first step, through the environment strike read
+when it started (rule (1) of
+[ADR-049](ADR-049-type-discipline-internal-seams.md), amendment
+2026-12-05), and checks the builder token right after: its lifetime stays
+within the bound of D4, and its issuer is the lane-declared one. A run
+whose builder token is missing or fails a check fails before any step.
+
+Reading the token at the deploy gave it no longer life: the environment
+is fixed when strike starts, and Fulcio checks the token when it issues
+the certificate. A `file://` source a platform renews during the run is
+not read again. A source that must be fetched at the deploy is a decision
+of its own.
+
+**Supersedes, in the amendment of 2026-11-08 above:** "The registry token
+of every registry deploy is read and checked once, when the lane run
+starts" is read as: "The registry token of every registry deploy and the
+builder token are read and checked once, when the lane run starts".

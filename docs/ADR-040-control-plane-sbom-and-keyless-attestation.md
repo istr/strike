@@ -502,3 +502,14 @@ external parameters gain the required `sourceDate` (ADR-059 D6);" is
 withdrawn; the entry "the builder gains the optional `version`, the
 commit of the strike source (ADR-059 D6)." is read as: "the builder
 gains the required `version`, the version of strike (ADR-060 D5)."
+
+## Amendment 2026-12-05 -- D2: the builder token is read when the run starts (ADR-058 D4)
+
+[ADR-058](ADR-058-registry-client-identity-workload-token.md) D4, as
+amended on 2026-12-05, reads and checks the builder token once, when the
+lane run starts, before its first step, as it does the registry token.
+
+**Supersedes, in the amendment of 2026-11-02 above:** "read at the deploy
+under the lifetime bound of ADR-058 D4" is read as: "read and checked when
+the run starts, before its first step, under the lifetime bound of
+ADR-058 D4".

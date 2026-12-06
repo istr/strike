@@ -499,3 +499,33 @@ date the point of entry is the start of strike:
 
 The flags of `verify`, the secret sources a lane names and
 `SSH_AUTH_SOCK` come under this rule in amendments of their own.
+
+## Amendment 2026-12-05 -- (1): the secrets a lane names are read once, before its first step
+
+The amendment of the same date moved every read of the command line and
+of the environment to the start of strike and left the secret sources a
+lane names to an amendment of their own. They are known only once the
+lane is read, so they are read right after it. From this date:
+
+- A run reads every secret `lane.secrets` declares once, after it reads
+  the lane and before anything else: an `env://` source through the
+  environment strike read when it started, a `file://` source through
+  the lane directory. A declared secret its source does not deliver
+  fails the run before its first step. A step takes the secrets it
+  references from what was read, and the tokens a deploy presents are
+  checked right after the read
+  ([ADR-058](ADR-058-registry-client-identity-workload-token.md) D4,
+  amendment 2026-12-05).
+- One reader parses every secret source, the `--registry-token` source of
+  `verify` included. A variable that is set but empty and a file that is
+  empty without its trailing newlines are errors that name the source.
+  A source of neither form is an error that does not repeat it, because
+  a caller may have given the value itself. The file of a lane's source
+  is read through the lane directory, the file of the flag through the
+  path check `--lane` is read through.
+- Lane validation refuses a step's reference to a secret `lane.secrets`
+  does not declare, and a declared secret that no step, oidc token or
+  registry credential references: a run would read a secret no part of
+  the lane uses.
+
+`SSH_AUTH_SOCK` comes under this rule in an amendment of its own.
