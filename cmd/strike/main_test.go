@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/lane"
 )
 
 // lookupIn returns a lookup into env, the way Config.Lookup serves the
@@ -73,6 +75,67 @@ func TestCmdRunChecksTheLaneAndItsSecretsFirst(t *testing.T) {
 			err := cmdRun(context.Background(), tt.path, nil, clock.Unix(0, 0).UTC(), lookupIn(tt.env))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want an error containing %q", err, tt.want)
+			}
+		})
+	}
+}
+
+// TestReadCredentialsReadsTheAgentSocketOfAnSSHLane pins when a run reads
+// SSH_AUTH_SOCK: a lane with an ssh peer needs it set and not empty, and the
+// run fails on it before its first step; a lane without one does not read it
+// (ADR-038 D3).
+func TestReadCredentialsReadsTheAgentSocketOfAnSSHLane(t *testing.T) {
+	tokens := map[string]string{
+		"SIGSTORE_ID_TOKEN": unsignedToken(`{"iss":"https://idp.example.com","iat":1000,"exp":1600}`),
+		"REGISTRY_ID_TOKEN": unsignedToken(`{"aud":"https://registry.example.com","iat":1000,"exp":1600}`),
+	}
+	withAgent := func(sock string) map[string]string {
+		env := maps.Clone(tokens)
+		env["SSH_AUTH_SOCK"] = sock
+		return env
+	}
+	sshLane := "../../internal/lane/testdata/peers/valid_ssh_known_hosts.yaml"
+	tests := []struct {
+		env     map[string]string
+		name    string
+		path    string
+		want    string
+		wantErr string
+	}{
+		{name: "no ssh peer", path: "../../internal/lane/testdata/valid_deploy_minimal.yaml", env: tokens},
+		{
+			name:    "unset",
+			path:    sshLane,
+			env:     tokens,
+			wantErr: `step "clone": ssh peer "git.example.com" declared but SSH_AUTH_SOCK not set in strike process environment`,
+		},
+		{
+			name:    "set but empty",
+			path:    sshLane,
+			env:     withAgent(""),
+			wantErr: `step "clone": ssh peer "git.example.com" declared but SSH_AUTH_SOCK set but empty in strike process environment`,
+		},
+		{name: "set", path: sshLane, env: withAgent("/run/user/1000/agent.sock"), want: "/run/user/1000/agent.sock"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fp, err := lane.NewFilePath(tt.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, _, _, err := lane.Parse(fp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _, _, agentSock, err := readCredentials(p, filepath.Dir(fp.String()), lookupIn(tt.env))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want an error containing %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || agentSock != tt.want {
+				t.Fatalf("agent socket = %q, err = %v; want %q, nil", agentSock, err, tt.want)
 			}
 		})
 	}

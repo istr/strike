@@ -11,7 +11,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -22,7 +21,6 @@ import (
 	"github.com/istr/strike/internal/clock"
 	"github.com/istr/strike/internal/container"
 	"github.com/istr/strike/internal/testutil"
-	"github.com/istr/strike/internal/transport"
 )
 
 const (
@@ -121,24 +119,6 @@ steps:
           step: pack
 `
 
-// materializeEngineClient returns an HTTP client to the engine socket named
-// by CONTAINER_HOST, for the two engine operations the Engine interface has
-// no method for and these tests need: removing an image by name, and
-// counting containers.
-func materializeEngineClient(t *testing.T) *http.Client {
-	t.Helper()
-	host := os.Getenv("CONTAINER_HOST")
-	sock, ok := strings.CutPrefix(host, "unix://")
-	if !ok {
-		t.Fatalf("CONTAINER_HOST = %q: the materialization tests need the unix socket", host)
-	}
-	return &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return transport.DialUnixSocket(ctx, sock)
-		},
-	}}
-}
-
 // removeImageByName removes ref from the store; 404 means it was absent.
 func removeImageByName(ctx context.Context, t *testing.T, client *http.Client, ref string) {
 	t.Helper()
@@ -226,7 +206,7 @@ func TestMaterializeStepImageLive_Integration(t *testing.T) {
 	engine := testutil.RequireEngine(t)
 	ctx := context.Background()
 	caddyRoot := materializeHarness(t, engine)
-	client := materializeEngineClient(t)
+	client := testutil.EngineClient(t)
 	env := map[string]string{
 		"SIGSTORE_ID_TOKEN": testutil.MintIDToken(t, itestIssuer, testutil.HarnessBuilderClient, caddyRoot),
 		"REGISTRY_ID_TOKEN": testutil.MintIDToken(t, itestIssuer, testutil.HarnessRegistryClient, caddyRoot),
@@ -268,7 +248,7 @@ func TestMaterializeMissingDigestLive_Integration(t *testing.T) {
 	engine := testutil.RequireEngine(t)
 	ctx := context.Background()
 	caddyRoot := materializeHarness(t, engine)
-	client := materializeEngineClient(t)
+	client := testutil.EngineClient(t)
 	// The run reads and checks every token before its first step, the
 	// builder token among them, although this lane never reaches its deploy.
 	env := map[string]string{

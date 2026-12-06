@@ -209,9 +209,16 @@ copier, deploy, egress, endpoint, executor, front, lane, mediator, output,
 primitive, probe, provenance, registry, resolver, schema, testutil, transport,
 verify, wire. All container operations go through `container.Engine`
 (`internal/container`). The command line and the environment are parsed once,
-when strike starts, by `internal/config`; no other package reads the
-environment (ADR-049). Signing uses ECDSA P-256 in `internal/executor`
-(`crypto/rand`, never `math/rand`).
+when strike starts, by `internal/config`, which reads `SOURCE_DATE_EPOCH`,
+`STRIKE_AUDIT`, `CONTAINER_HOST`, `XDG_RUNTIME_DIR`, `CONTAINER_TLS_CA`,
+`CONTAINER_TLS_CERT` and `CONTAINER_TLS_KEY`. From what it read, a run takes
+the `env://` sources of its secrets and, for a lane with an ssh peer,
+`SSH_AUTH_SOCK`, right after it reads the lane. The test scaffolding and the
+upgrade tool read the engine settings through the same parser, and the test
+scaffolding reads `STRIKE_INTEGRATION`. Nothing else reads the environment or
+writes to it, a test's `t.Setenv` aside; a forbidigo rule enforces it
+(ADR-049). Signing uses ECDSA P-256 in `internal/executor` (`crypto/rand`,
+never `math/rand`).
 
 Do not create new `internal/` packages without asking (see "Stop and ask").
 Never create `pkg/`, `util/`, `common/`, `helper/`, `models/`, `types/`, or

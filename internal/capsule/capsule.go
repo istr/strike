@@ -22,7 +22,6 @@ import (
 	"log"
 	"net"
 	"net/netip"
-	"os"
 	"sort"
 	"sync"
 
@@ -87,6 +86,7 @@ type NetworkCapsule struct {
 	serveGroup  *errgroup.Group
 	serveCancel context.CancelFunc
 	stepID      string
+	agentSock   string
 	pastaArgs   []string
 	sshForwards []*sshForwarder
 	sshPins     [][]ssh.PublicKey
@@ -110,6 +110,9 @@ const (
 //   - peers enumerates the HTTPS peers the step may reach. Their
 //     hosts become the resolver's allowlist; their full trust
 //     configs become the mediator's peer map.
+//   - agentSock is the host ssh-agent socket the SSH peers
+//     authenticate through, read once when the run started
+//     (ADR-038 D3). Required when sshTargets is not empty.
 //   - ca is the lane-wide ephemeral CA, shared across all
 //     capsules in the lane run. Not owned; the caller manages
 //     CA.Close.
@@ -120,10 +123,11 @@ func New(
 	peers []mediator.PeerTrust,
 	sshTargets []SSHTarget,
 	frontHostPort uint16,
+	agentSock string,
 	ca *transport.EphemeralCA,
 	dialer *transport.Dialer,
 ) (*NetworkCapsule, error) {
-	if err := validateNewArgs(stepID, sshTargets, frontHostPort, ca, dialer); err != nil {
+	if err := validateNewArgs(stepID, sshTargets, frontHostPort, agentSock, ca, dialer); err != nil {
 		return nil, err
 	}
 
@@ -167,6 +171,7 @@ func New(
 
 	return &NetworkCapsule{
 		stepID:      stepID,
+		agentSock:   agentSock,
 		frontPort:   frontForwardPort(sshTargets, frontHostPort),
 		resolver:    res,
 		mediator:    med,
@@ -178,7 +183,7 @@ func New(
 	}, nil
 }
 
-func validateNewArgs(stepID string, sshTargets []SSHTarget, frontHostPort uint16, ca *transport.EphemeralCA, dialer *transport.Dialer) error {
+func validateNewArgs(stepID string, sshTargets []SSHTarget, frontHostPort uint16, agentSock string, ca *transport.EphemeralCA, dialer *transport.Dialer) error {
 	if stepID == "" {
 		return errors.New("capsule: stepID must not be empty")
 	}
@@ -190,6 +195,9 @@ func validateNewArgs(stepID string, sshTargets []SSHTarget, frontHostPort uint16
 	}
 	if len(sshTargets) > 0 && frontHostPort == 0 {
 		return errors.New("capsule: ssh targets require a front host port")
+	}
+	if len(sshTargets) > 0 && agentSock == "" {
+		return errors.New("capsule: ssh targets require an agent socket")
 	}
 	return nil
 }
@@ -482,14 +490,7 @@ func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, to
 	rec.Resolved = addrs
 	dst := netip.AddrPortFrom(addrs[0], fwd.port)
 
-	agentSock := os.Getenv("SSH_AUTH_SOCK")
-	if agentSock == "" {
-		rec.Decision = mediator.DecisionError
-		rec.Err = "SSH_AUTH_SOCK not set"
-		fwd.record(rec)
-		return 255, fmt.Errorf("capsule: SSH_AUTH_SOCK not set")
-	}
-	agentConn, aErr := transport.DialUnixSocket(ctx, agentSock)
+	agentConn, aErr := transport.DialUnixSocket(ctx, c.agentSock)
 	if aErr != nil {
 		rec.Decision = mediator.DecisionError
 		rec.Err = aErr.Error()

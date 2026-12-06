@@ -96,6 +96,10 @@ func startForTest(t *testing.T, c *capsule.NetworkCapsule) {
 	})
 }
 
+// testAgentSock is the agent socket handed to a capsule with SSH targets in
+// the tests that bridge no peer: New requires one, and no test dials it.
+const testAgentSock = "/run/strike-test/agent.sock"
+
 // testHostKeyLine generates an ephemeral ed25519 key and returns its
 // authorized_keys line, suitable for SSHTarget.HostKeys.
 func testHostKeyLine(t *testing.T) string {
@@ -113,14 +117,14 @@ func testHostKeyLine(t *testing.T) string {
 
 func TestNew_RejectsEmptyStepID(t *testing.T) {
 	ca := testCA(t)
-	_, err := capsule.New("", nil, nil, 0, ca, testDialer(t))
+	_, err := capsule.New("", nil, nil, 0, "", ca, testDialer(t))
 	if err == nil {
 		t.Error("expected error for empty stepID, got nil")
 	}
 }
 
 func TestNew_RejectsNilCA(t *testing.T) {
-	_, err := capsule.New("step", nil, nil, 0, nil, testDialer(t))
+	_, err := capsule.New("step", nil, nil, 0, "", nil, testDialer(t))
 	if err == nil {
 		t.Error("expected error for nil CA, got nil")
 	}
@@ -128,7 +132,7 @@ func TestNew_RejectsNilCA(t *testing.T) {
 
 func TestNew_RejectsNilDialer(t *testing.T) {
 	ca := testCA(t)
-	_, err := capsule.New("step", nil, nil, 0, ca, nil)
+	_, err := capsule.New("step", nil, nil, 0, "", ca, nil)
 	if err == nil {
 		t.Error("expected error for nil dialer, got nil")
 	}
@@ -136,7 +140,7 @@ func TestNew_RejectsNilDialer(t *testing.T) {
 
 func TestNew_EmptyPeersIsValid(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -149,7 +153,7 @@ func TestNew_EmptyPeersIsValid(t *testing.T) {
 
 func TestPastaArgs_ContainsSpliceOnly(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -177,7 +181,7 @@ func TestPastaArgs_ContainsSpliceOnly(t *testing.T) {
 
 func TestPastaArgs_IsSnapshot(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -192,7 +196,7 @@ func TestPastaArgs_IsSnapshot(t *testing.T) {
 
 func TestResolverAddr_UsesPort53(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -207,7 +211,7 @@ func TestResolverAddr_UsesPort53(t *testing.T) {
 
 func TestStart_BindsListeners(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -245,7 +249,7 @@ func TestStart_BindsListeners(t *testing.T) {
 
 func TestStop_ReleasesListeners(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -273,7 +277,7 @@ func TestStop_ReleasesListeners(t *testing.T) {
 
 func TestStop_Idempotent(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -294,7 +298,7 @@ func TestStop_Idempotent(t *testing.T) {
 
 func TestStop_BeforeStart(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -305,7 +309,7 @@ func TestStop_BeforeStart(t *testing.T) {
 
 func TestStartAfterStop_ReturnsError(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -319,7 +323,7 @@ func TestStartAfterStop_ReturnsError(t *testing.T) {
 
 func TestStartTwice_ReturnsError(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -343,7 +347,7 @@ func TestStartTwice_ReturnsError(t *testing.T) {
 
 func TestRecords_BeforeStart(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -356,7 +360,7 @@ func TestRecords_BeforeStart(t *testing.T) {
 
 func TestRecords_AfterStop_PreservesData(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -384,11 +388,11 @@ func TestTwoCapsules_DistinctPorts(t *testing.T) {
 		Trust:   testutil.AnchorTrust(),
 	}}
 
-	c1, err := capsule.New("step-a", peers, nil, 0, ca, testDialer(t))
+	c1, err := capsule.New("step-a", peers, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New c1: %v", err)
 	}
-	c2, err := capsule.New("step-b", peers, nil, 0, ca, testDialer(t))
+	c2, err := capsule.New("step-b", peers, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New c2: %v", err)
 	}
@@ -599,7 +603,7 @@ func TestCapsule_ResolverSynthesizesStepAddr(t *testing.T) {
 		Trust:   testutil.AnchorTrust(),
 	}}
 
-	c, err := capsule.New("synth-step", peers, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("synth-step", peers, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -696,7 +700,7 @@ func TestCapsule_DNSThenConnect_EndToEnd(t *testing.T) {
 		Trust:   anchor,
 	}}
 
-	c, err := capsule.New("e2e-step", peers, nil, 0, ca, testutil.StartDoTResolver(t, upIP))
+	c, err := capsule.New("e2e-step", peers, nil, 0, "", ca, testutil.StartDoTResolver(t, upIP))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -784,7 +788,7 @@ func TestCapsule_DeniedName_NXDOMAIN(t *testing.T) {
 		Trust:   testutil.AnchorTrust(),
 	}}
 
-	c, err := capsule.New("deny-step", peers, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("deny-step", peers, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -820,7 +824,7 @@ func TestCapsule_AAAA_AllowedName_Empty(t *testing.T) {
 		Trust:   testutil.AnchorTrust(),
 	}}
 
-	c, err := capsule.New("aaaa-step", peers, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("aaaa-step", peers, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -861,7 +865,7 @@ func TestCapsule_SSHForward_PastaArgs(t *testing.T) {
 	ca := testCA(t)
 	targets := []capsule.SSHTarget{{Host: "git.example.com", HostKeys: []string{testHostKeyLine(t)}}}
 
-	c, err := capsule.New("ssh-step", nil, targets, 40000, ca, testDialer(t))
+	c, err := capsule.New("ssh-step", nil, targets, 40000, testAgentSock, ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -887,22 +891,34 @@ func TestCapsule_SSHForward_PastaArgs(t *testing.T) {
 	}
 }
 
-func TestCapsule_New_SSHTargets_RequireFrontPort(t *testing.T) {
+// TestCapsule_New_SSHTargetsRequire pins what a capsule with SSH targets
+// needs besides them: the front host port the container reaches the peers
+// through, and the host ssh-agent socket the peers authenticate through.
+func TestCapsule_New_SSHTargetsRequire(t *testing.T) {
 	ca := testCA(t)
 	targets := []capsule.SSHTarget{{Host: "git.example.com", HostKeys: []string{testHostKeyLine(t)}}}
-
-	_, err := capsule.New("bad-step", nil, targets, 0, ca, testDialer(t))
-	if err == nil {
-		t.Fatal("expected error when frontHostPort is 0 with SSH targets")
+	tests := []struct {
+		name      string
+		agentSock string
+		want      string
+		frontPort uint16
+	}{
+		{name: "a front host port", agentSock: testAgentSock, want: "front host port"},
+		{name: "an agent socket", frontPort: 40000, want: "agent socket"},
 	}
-	if !strings.Contains(err.Error(), "front host port") {
-		t.Errorf("error should mention front host port: %v", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := capsule.New("bad-step", nil, targets, tt.frontPort, tt.agentSock, ca, testDialer(t))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want an error containing %q", err, tt.want)
+			}
+		})
 	}
 }
 
 func TestCapsule_NoSSH_NoFrontForward(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("no-ssh", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("no-ssh", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -916,7 +932,7 @@ func TestCapsule_NoSSH_NoFrontForward(t *testing.T) {
 
 func TestTokens_NoSSHTargets_Empty(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -927,7 +943,7 @@ func TestTokens_NoSSHTargets_Empty(t *testing.T) {
 
 func TestSSHConfig_NoSSHTargets_Nil(t *testing.T) {
 	ca := testCA(t)
-	c, err := capsule.New("step", nil, nil, 0, ca, testDialer(t))
+	c, err := capsule.New("step", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -940,7 +956,7 @@ func TestTokens_OneSSHTarget(t *testing.T) {
 	ca := testCA(t)
 	targets := []capsule.SSHTarget{{Host: "git.example.com", HostKeys: []string{testHostKeyLine(t)}}}
 
-	c, err := capsule.New("tok-step", nil, targets, 40000, ca, testDialer(t))
+	c, err := capsule.New("tok-step", nil, targets, 40000, testAgentSock, ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -961,7 +977,7 @@ func TestSSHConfig_OneSSHTarget_Structure(t *testing.T) {
 	ca := testCA(t)
 	targets := []capsule.SSHTarget{{Host: "git.example.com", HostKeys: []string{testHostKeyLine(t)}}}
 
-	c, err := capsule.New("cfg-step", nil, targets, 40000, ca, testDialer(t))
+	c, err := capsule.New("cfg-step", nil, targets, 40000, testAgentSock, ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -1061,7 +1077,7 @@ func TestCloseOutbound_ForceClosesTrackedClient(t *testing.T) {
 	hostKeyLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(hostSigner.PublicKey())))
 	srvAddr := netip.MustParseAddrPort(srvLn.Addr().String())
 	targets := []capsule.SSHTarget{{Host: primitive.Host(srvAddr.Addr().String()), HostKeys: []string{hostKeyLine}, Port: srvAddr.Port()}}
-	caps, capsErr := capsule.New("close-step", nil, targets, 40000, ca, testDialer(t))
+	caps, capsErr := capsule.New("close-step", nil, targets, 40000, testAgentSock, ca, testDialer(t))
 	if capsErr != nil {
 		t.Fatal(capsErr)
 	}
@@ -1088,7 +1104,7 @@ func TestCloseOutbound_ForceClosesTrackedClient(t *testing.T) {
 
 func TestCloseOutbound_NoSSH_Noop(t *testing.T) {
 	ca := testCA(t)
-	caps, err := capsule.New("no-ssh", nil, nil, 0, ca, testDialer(t))
+	caps, err := capsule.New("no-ssh", nil, nil, 0, "", ca, testDialer(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1101,7 +1117,7 @@ func TestTokens_IsSnapshot(t *testing.T) {
 	ca := testCA(t)
 	targets := []capsule.SSHTarget{{Host: "git.example.com", HostKeys: []string{testHostKeyLine(t)}}}
 
-	c, err := capsule.New("snap-step", nil, targets, 40000, ca, testDialer(t))
+	c, err := capsule.New("snap-step", nil, targets, 40000, testAgentSock, ca, testDialer(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

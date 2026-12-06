@@ -406,9 +406,9 @@ func newLiveRunContext(ctx context.Context, t *testing.T, engine container.Engin
 	}
 
 	laneDir := filepath.Dir(fp.String())
-	secrets, registryTokens, builderToken, secErr := readSecrets(p, laneDir, lookupIn(env))
+	secrets, registryTokens, builderToken, agentSock, secErr := readCredentials(p, laneDir, lookupIn(env))
 	if secErr != nil {
-		t.Fatalf("read secrets: %v", secErr)
+		t.Fatalf("read credentials: %v", secErr)
 	}
 
 	ca, caErr := transport.New(p.ID)
@@ -444,6 +444,7 @@ func newLiveRunContext(ctx context.Context, t *testing.T, engine container.Engin
 		resolverID:     resolverID,
 		laneDir:        laneDir,
 		sourceDate:     clock.Unix(0, 0).UTC(),
+		agentSock:      agentSock,
 	}
 
 	if capsErr := rc.buildCapsules(ctx); capsErr != nil {

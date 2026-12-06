@@ -81,7 +81,7 @@ func specgenTestCapsule(t *testing.T) (*capsule.NetworkCapsule, string) {
 	t.Cleanup(func() { testutil.CloseLog(t, ca, "specgen CA") })
 
 	c, err := capsule.New("specgen",
-		nil, nil, 0, ca,
+		nil, nil, 0, "", ca,
 		testutil.StartDoTResolver(t, netip.MustParseAddr("127.0.0.1")))
 	if err != nil {
 		t.Fatalf("capsule.New: %v", err)

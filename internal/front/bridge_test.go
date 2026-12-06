@@ -171,8 +171,8 @@ func (s *testUpstreamSSH) hostKeyLine() string {
 }
 
 // startTestAgent starts an in-process SSH agent on a Unix socket, loads the
-// given private key, and sets SSH_AUTH_SOCK for the duration of the test.
-func startTestAgent(t *testing.T, priv ed25519.PrivateKey) {
+// given private key, and returns the socket path for the capsule.
+func startTestAgent(t *testing.T, priv ed25519.PrivateKey) string {
 	t.Helper()
 	sockPath := t.TempDir() + "/agent.sock"
 	var lc net.ListenConfig
@@ -205,7 +205,7 @@ func startTestAgent(t *testing.T, priv ed25519.PrivateKey) {
 			}()
 		}
 	}()
-	t.Setenv("SSH_AUTH_SOCK", sockPath)
+	return sockPath
 }
 
 func bridgeTestCA(t *testing.T) *transport.EphemeralCA {
@@ -317,7 +317,7 @@ func TestBridge_EndToEnd(t *testing.T) {
 		}
 	})
 
-	startTestAgent(t, clientPriv)
+	agentSock := startTestAgent(t, clientPriv)
 
 	f, fErr := front.New(context.Background())
 	if fErr != nil {
@@ -336,7 +336,7 @@ func TestBridge_EndToEnd(t *testing.T) {
 		Port:     upstream.port(),
 	}}
 
-	caps, capsErr := capsule.New("bridge-step", nil, targets, 40000, ca, loopbackDialer(t))
+	caps, capsErr := capsule.New("bridge-step", nil, targets, 40000, agentSock, ca, loopbackDialer(t))
 	if capsErr != nil {
 		t.Fatalf("capsule.New: %v", capsErr)
 	}
@@ -393,7 +393,7 @@ func TestBridge_WrongToken_Refused(t *testing.T) {
 			t.Logf("upstream close: %v", cErr)
 		}
 	})
-	startTestAgent(t, clientPriv)
+	agentSock := startTestAgent(t, clientPriv)
 
 	f, fErr := front.New(context.Background())
 	if fErr != nil {
@@ -411,7 +411,7 @@ func TestBridge_WrongToken_Refused(t *testing.T) {
 		HostKeys: []string{upstream.hostKeyLine()},
 		Port:     upstream.port(),
 	}}
-	caps, capsErr := capsule.New("wrong-tok", nil, targets, 40000, ca, loopbackDialer(t))
+	caps, capsErr := capsule.New("wrong-tok", nil, targets, 40000, agentSock, ca, loopbackDialer(t))
 	if capsErr != nil {
 		t.Fatal(capsErr)
 	}
@@ -470,7 +470,7 @@ func TestBridge_InboundCloseUnblocksHandler(t *testing.T) {
 			t.Logf("upstream close: %v", cErr)
 		}
 	})
-	startTestAgent(t, clientPriv)
+	agentSock := startTestAgent(t, clientPriv)
 
 	f, fErr := front.New(context.Background())
 	if fErr != nil {
@@ -488,7 +488,7 @@ func TestBridge_InboundCloseUnblocksHandler(t *testing.T) {
 		HostKeys: []string{upstream.hostKeyLine()},
 		Port:     upstream.port(),
 	}}
-	caps, capsErr := capsule.New("inbound-close", nil, targets, 40000, ca, loopbackDialer(t))
+	caps, capsErr := capsule.New("inbound-close", nil, targets, 40000, agentSock, ca, loopbackDialer(t))
 	if capsErr != nil {
 		t.Fatal(capsErr)
 	}
@@ -563,7 +563,7 @@ func TestBridge_DisallowedCommand_Refused(t *testing.T) {
 			t.Logf("upstream close: %v", cErr)
 		}
 	})
-	startTestAgent(t, clientPriv)
+	agentSock := startTestAgent(t, clientPriv)
 
 	f, fErr := front.New(context.Background())
 	if fErr != nil {
@@ -581,7 +581,7 @@ func TestBridge_DisallowedCommand_Refused(t *testing.T) {
 		HostKeys: []string{upstream.hostKeyLine()},
 		Port:     upstream.port(),
 	}}
-	caps, capsErr := capsule.New("bad-cmd", nil, targets, 40000, ca, loopbackDialer(t))
+	caps, capsErr := capsule.New("bad-cmd", nil, targets, 40000, agentSock, ca, loopbackDialer(t))
 	if capsErr != nil {
 		t.Fatal(capsErr)
 	}

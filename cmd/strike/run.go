@@ -52,6 +52,7 @@ type runContext struct {
 	sourceDate     clock.Time                                       // the SBOM timestamp of every deploy, parsed when strike started
 	trust          trustVolumes
 	laneDir        string
+	agentSock      string // the host ssh-agent socket of the steps with an ssh peer, read when the run started (ADR-038 D3)
 	resolverID     transport.ConnectionIdentity
 }
 
@@ -969,7 +970,7 @@ func (rc *runContext) startCapsule(ctx context.Context, name, safeName string, p
 	}
 	sshTargets := sshTargetsOf(peers)
 
-	caps, capsErr := capsule.New(name, peerTrusts, sshTargets, rc.front.Addr().Port(), rc.ca, rc.dialer)
+	caps, capsErr := capsule.New(name, peerTrusts, sshTargets, rc.front.Addr().Port(), rc.agentSock, rc.ca, rc.dialer)
 	if capsErr != nil {
 		return nil, fmt.Errorf("%s: construct capsule: %w", safeName, capsErr)
 	}

@@ -145,7 +145,7 @@ func (d *Deployer) startUnitCapsule(ctx context.Context, name string, peers []en
 			targets = append(targets, sshTarget(sp, keys))
 		}
 	}
-	caps, err := capsule.New(name, trusts, targets, 0, d.CA, d.Dialer)
+	caps, err := capsule.New(name, trusts, targets, 0, "", d.CA, d.Dialer)
 	if err != nil {
 		return nil, fmt.Errorf("deploy %q: construct capsule: %w", name, err)
 	}

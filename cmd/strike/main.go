@@ -192,9 +192,10 @@ func cmdDAG(path string) {
 // sourceDate is the source date strike parsed when it started; a malformed
 // SOURCE_DATE_EPOCH has failed strike before the lane is read (ADR-059 D7),
 // and the deploy stamps the value it is handed. env looks up the environment
-// strike read when it started: every secret the lane declares is read
-// through it once, after the lane is read and before anything else, and the
-// tokens a deploy presents are checked there (ADR-049, ADR-058 D4).
+// strike read when it started: every secret the lane declares, and the agent
+// socket of a lane with an ssh peer, is read through it once, after the lane
+// is read and before anything else, and the tokens a deploy presents are
+// checked there (ADR-049, ADR-058 D4, ADR-038 D3).
 func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDate clock.Time, env func(string) (string, bool)) error {
 	fp, p, laneDigest, idx, dag, err := validateLane(path)
 	if err != nil {
@@ -202,7 +203,7 @@ func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDat
 	}
 
 	laneDir := filepath.Dir(fp.String())
-	secrets, registryTokens, builderToken, err := readSecrets(p, laneDir, env)
+	secrets, registryTokens, builderToken, agentSock, err := readCredentials(p, laneDir, env)
 	if err != nil {
 		return err
 	}
@@ -245,6 +246,7 @@ func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDat
 		sourceDate:     sourceDate,
 		secrets:        secrets,
 		builderToken:   builderToken,
+		agentSock:      agentSock,
 	}
 
 	if capsErr := rc.buildCapsules(ctx); capsErr != nil {
@@ -287,31 +289,50 @@ func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDat
 	return runErr
 }
 
-// readSecrets reads every secret the lane declares, once, through env and
-// through the lane directory for a file:// source, and checks the tokens a
-// deploy presents: the registry token of each deploy target and the
-// builder's identity token (ADR-049, ADR-058 D4). It returns the secrets, the
-// registry tokens keyed by target authority, and the builder token. The lane
-// directory is open only while the secrets are read.
-func readSecrets(p *lane.Lane, laneDir string, env func(string) (string, bool)) (map[primitive.Identifier]lane.SecretString, map[string]lane.SecretString, lane.SecretString, error) {
+// readCredentials reads the credentials of the run once, through env and
+// through the lane directory for a file:// source: every secret the lane
+// declares (ADR-049); the tokens a deploy presents, the registry token of
+// each deploy target and the builder's identity token, which it checks
+// (ADR-058 D4); and, for a lane with an ssh peer, the host ssh-agent socket
+// SSH_AUTH_SOCK names, which must be set and not empty (ADR-038 D3). It
+// returns the secrets, the registry tokens keyed by target authority, the
+// builder token, and the agent socket, empty for a lane without an ssh peer.
+// The lane directory is open only while the secrets are read.
+func readCredentials(p *lane.Lane, laneDir string, env func(string) (string, bool)) (map[primitive.Identifier]lane.SecretString, map[string]lane.SecretString, lane.SecretString, string, error) {
 	laneRoot, err := os.OpenRoot(laneDir)
 	if err != nil {
-		return nil, nil, lane.SecretString{}, fmt.Errorf("open lane root: %w", err)
+		return nil, nil, lane.SecretString{}, "", fmt.Errorf("open lane root: %w", err)
 	}
 	defer closer.Warn(laneRoot, "lane root")
 	secrets, err := lane.ReadSecrets(p.Secrets, env, laneRoot)
 	if err != nil {
-		return nil, nil, lane.SecretString{}, err
+		return nil, nil, lane.SecretString{}, "", err
 	}
 	registryTokens, err := deploy.ReadRegistryTokens(p, secrets)
 	if err != nil {
-		return nil, nil, lane.SecretString{}, err
+		return nil, nil, lane.SecretString{}, "", err
 	}
 	builderToken, err := deploy.ReadBuilderToken(p, secrets)
 	if err != nil {
-		return nil, nil, lane.SecretString{}, err
+		return nil, nil, lane.SecretString{}, "", err
 	}
-	return secrets, registryTokens, builderToken, nil
+	for _, s := range p.Steps {
+		for _, peer := range s.Peers {
+			sp, ok := peer.(endpoint.SSH)
+			if !ok {
+				continue
+			}
+			agentSock, set := env("SSH_AUTH_SOCK")
+			switch {
+			case !set:
+				return nil, nil, lane.SecretString{}, "", fmt.Errorf("step %q: ssh peer %q declared but SSH_AUTH_SOCK not set in strike process environment", s.ID, sp.Address.Host)
+			case agentSock == "":
+				return nil, nil, lane.SecretString{}, "", fmt.Errorf("step %q: ssh peer %q declared but SSH_AUTH_SOCK set but empty in strike process environment", s.ID, sp.Address.Host)
+			}
+			return secrets, registryTokens, builderToken, agentSock, nil
+		}
+	}
+	return secrets, registryTokens, builderToken, "", nil
 }
 
 // initDialer builds the lane's dialer and runs the pre-flight resolver

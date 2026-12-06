@@ -1,13 +1,18 @@
 package testutil
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
+	"github.com/istr/strike/internal/transport"
 )
 
 // RequireEngine returns a live container.Engine for an integration test.
@@ -38,6 +43,28 @@ func RequireEngine(t *testing.T) container.Engine {
 		t.Fatalf("container engine info (%v); set STRIKE_INTEGRATION=0 to skip integration tests", infoErr)
 	}
 	return eng
+}
+
+// EngineClient returns an HTTP client to the engine's unix socket, for an
+// integration test that needs an engine operation the Engine interface has no
+// method for. The socket is the one CONTAINER_HOST names, read as strike reads
+// the engine settings; a CONTAINER_HOST that names no unix socket fails the
+// test.
+func EngineClient(t *testing.T) *http.Client {
+	t.Helper()
+	cfg, _, err := engineConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sock, ok := strings.CutPrefix(cfg.Host, "unix://")
+	if !ok {
+		t.Fatal("CONTAINER_HOST names no unix socket; the test needs the engine's unix socket")
+	}
+	return &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return transport.DialUnixSocket(ctx, sock)
+		},
+	}}
 }
 
 // engineConfig reports whether integration tests run and the engine settings

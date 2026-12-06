@@ -112,6 +112,10 @@ linters:
         # and step content are assembled and read in memory (ADR-035).
         - pattern: 'os\.(MkdirTemp|CreateTemp|TempDir|WriteFile|OpenFile|MkdirAll|Mkdir|Create)\b'
           msg: "no host scratch and no host file write -- assemble and read in memory"
+        # The environment is parsed once, at start, by internal/config, and
+        # strike writes nothing to it (ADR-049).
+        - pattern: '^(os\.(Getenv|LookupEnv|Environ|ExpandEnv|Setenv|Unsetenv|Clearenv)|syscall\.(Getenv|Environ|Setenv|Unsetenv|Clearenv))$'
+          msg: "the environment is parsed once, at start -- take the value as a parameter (ADR-049)"
     depguard:
       rules:
         all:
@@ -182,6 +186,20 @@ linters:
         linters:
           - forbidigo
         text: "no host scratch"
+      # The entry point parses the environment, and the test scaffolding and
+      # the upgrade tool read the engine settings as strike does (ADR-049).
+      - path: cmd/strike/main\.go
+        linters:
+          - forbidigo
+        text: "parsed once, at start"
+      - path: internal/testutil
+        linters:
+          - forbidigo
+        text: "parsed once, at start"
+      - path: tools/upgrade/main\.go
+        linters:
+          - forbidigo
+        text: "parsed once, at start"
 
 issues:
   max-issues-per-linter: 0
