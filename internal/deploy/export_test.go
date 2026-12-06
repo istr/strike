@@ -2,7 +2,6 @@ package deploy
 
 import (
 	"context"
-	"testing"
 
 	"github.com/istr/strike/internal/clock"
 	"github.com/istr/strike/internal/endpoint"
@@ -58,14 +57,14 @@ var FakeIDToken = fakeIDToken
 // StrikeVersion exposes strikeVersion for the external test package.
 const StrikeVersion = strikeVersion
 
-// RegistryTokensForTest delivers a registry token for the deploy target at
-// authority the way the run start hands it to the Deployer, and through
-// REGISTRY_ID_TOKEN for a test handler that compares against it. The token
-// is unsigned, because nothing in strike verifies it; it lives within the
-// bound, and its audience is a registry's, not the oidc audience.
-func RegistryTokensForTest(t *testing.T, authority string) map[string]lane.SecretString {
-	t.Helper()
-	token := fakeIDToken(`{"aud":"https://registry.example.com","iat":1000,"exp":1600}`)
-	t.Setenv("REGISTRY_ID_TOKEN", token)
-	return map[string]lane.SecretString{authority: lane.NewSecretString(token)}
+// RegistryTestToken is the registry token RegistryTokensForTest delivers,
+// for a test handler that compares against it. It is unsigned, because
+// nothing in strike verifies it; it lives within the bound, and its audience
+// is a registry's, not the oidc audience.
+var RegistryTestToken = fakeIDToken(`{"aud":"https://registry.example.com","iat":1000,"exp":1600}`)
+
+// RegistryTokensForTest delivers RegistryTestToken for the deploy target at
+// authority the way the run start hands it to the Deployer.
+func RegistryTokensForTest(authority string) map[string]lane.SecretString {
+	return map[string]lane.SecretString{authority: lane.NewSecretString(RegistryTestToken)}
 }

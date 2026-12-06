@@ -87,7 +87,52 @@ func validateDeclarations(p *Lane) error {
 	if err := validateRegistryCredentials(p); err != nil {
 		return err
 	}
+	if err := validateSecretReferences(p); err != nil {
+		return err
+	}
+	if err := validateSecretDeclarations(p); err != nil {
+		return err
+	}
 	return validateTrustAnchors(p)
+}
+
+// validateSecretReferences checks that every secret a step references is
+// declared in lane.secrets: a run reads every declared secret before its
+// first step, and a step takes its secrets from what was read (ADR-049).
+func validateSecretReferences(p *Lane) error {
+	for _, s := range p.Steps {
+		for _, ref := range s.Secrets {
+			if _, ok := p.Secrets[ref.Name]; !ok {
+				return fmt.Errorf("step %q: secret %q is not declared in lane.secrets", s.ID, ref.Name)
+			}
+		}
+	}
+	return nil
+}
+
+// validateSecretDeclarations checks that every secret lane.secrets declares
+// is referenced: by a step, as the oidc token, or as the token of a registry
+// credential. A declaration nothing references is a dangling secret
+// declaration, and a run would read a secret no part of the lane uses.
+func validateSecretDeclarations(p *Lane) error {
+	referenced := map[primitive.Identifier]bool{p.OIDC.Token: true}
+	for _, s := range p.Steps {
+		for _, ref := range s.Secrets {
+			referenced[ref.Name] = true
+		}
+		if s.Deploy == nil {
+			continue
+		}
+		if reg, ok := s.Deploy.Method.(DeployRegistry); ok {
+			referenced[reg.Target.Credential.Token] = true
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Secrets)) {
+		if !referenced[name] {
+			return fmt.Errorf("secret %q is declared in lane.secrets and referenced by no step, oidc token or registry credential", name)
+		}
+	}
+	return nil
 }
 
 // validateSignerIdentities checks every declared signer identity -- the oidc

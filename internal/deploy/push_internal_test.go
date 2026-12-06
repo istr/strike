@@ -89,36 +89,34 @@ func (unreadableFS) Open(string) (fs.File, error) { return nil, fs.ErrPermission
 
 // TestReadRegistryTokensChecksBeforeUse proves the fail-closed checks on the
 // registry token at run start (ADR-058 D3, D4, amendment 2026-11-08): a token
-// that cannot be read, is malformed, carries no lifetime, outlives the bound,
-// carries an aud claim of neither form, or names the lane's oidc audience in
-// either form of the claim is refused; a token minted for another audience is
-// returned unchanged, keyed by the target authority.
+// that is malformed, carries no lifetime, outlives the bound, carries an aud
+// claim of neither form, or names the lane's oidc audience in either form of
+// the claim is refused; a token minted for another audience is returned
+// unchanged, keyed by the target authority. The run read the token before;
+// a source that does not deliver it fails there (lane.ReadSecrets).
 func TestReadRegistryTokensChecksBeforeUse(t *testing.T) {
 	tests := []struct {
 		name    string
-		source  lane.SecretSource
 		token   string
 		wantErr string
 	}{
-		{name: "unset variable", source: "env://STRIKE_TEST_UNSET_REGISTRY_TOKEN", wantErr: "registry token \"registry-token\""},
-		{name: "malformed token", source: "env://REGISTRY_ID_TOKEN", token: "not-a-jwt", wantErr: "malformed identity token"},
-		{name: "no lifetime", source: "env://REGISTRY_ID_TOKEN", token: fakeIDToken(`{"aud":"https://registry.example.com"}`), wantErr: "no valid iat and exp"},
-		{name: "lifetime over bound", source: "env://REGISTRY_ID_TOKEN", token: fakeIDToken(`{"aud":"https://registry.example.com","iat":1000,"exp":1901}`), wantErr: "exceeds the 900s bound"},
-		{name: "aud of neither form", source: "env://REGISTRY_ID_TOKEN", token: fakeIDToken(`{"aud":7,"iat":1000,"exp":1600}`), wantErr: "aud claim"},
-		{name: "oidc audience", source: "env://REGISTRY_ID_TOKEN", token: fakeIDToken(`{"aud":"sigstore","iat":1000,"exp":1600}`), wantErr: "its audience contains the oidc audience \"sigstore\""},
-		{name: "oidc audience among others", source: "env://REGISTRY_ID_TOKEN", token: fakeIDToken(`{"aud":["https://registry.example.com","sigstore"],"iat":1000,"exp":1600}`), wantErr: "its audience contains the oidc audience \"sigstore\""},
-		{name: "registry audience", source: "env://REGISTRY_ID_TOKEN", token: fakeIDToken(`{"aud":["https://registry.example.com"],"iat":1000,"exp":1600}`)},
+		{name: "malformed token", token: "not-a-jwt", wantErr: "malformed identity token"},
+		{name: "no lifetime", token: fakeIDToken(`{"aud":"https://registry.example.com"}`), wantErr: "no valid iat and exp"},
+		{name: "lifetime over bound", token: fakeIDToken(`{"aud":"https://registry.example.com","iat":1000,"exp":1901}`), wantErr: "exceeds the 900s bound"},
+		{name: "aud of neither form", token: fakeIDToken(`{"aud":7,"iat":1000,"exp":1600}`), wantErr: "aud claim"},
+		{name: "oidc audience", token: fakeIDToken(`{"aud":"sigstore","iat":1000,"exp":1600}`), wantErr: "its audience contains the oidc audience \"sigstore\""},
+		{name: "oidc audience among others", token: fakeIDToken(`{"aud":["https://registry.example.com","sigstore"],"iat":1000,"exp":1600}`), wantErr: "its audience contains the oidc audience \"sigstore\""},
+		{name: "registry audience", token: fakeIDToken(`{"aud":["https://registry.example.com"],"iat":1000,"exp":1600}`)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("REGISTRY_ID_TOKEN", tt.token)
 			method := DeployRegistryForTest()
 			p := &lane.Lane{
-				OIDC:    lane.OIDCConfig{Audience: "sigstore"},
-				Secrets: map[primitive.Identifier]lane.SecretSource{"registry-token": tt.source},
-				Steps:   []lane.Step{{ID: "deploy", Deploy: &lane.DeploySpec{Method: method}}},
+				OIDC:  lane.OIDCConfig{Audience: "sigstore"},
+				Steps: []lane.Step{{ID: "deploy", Deploy: &lane.DeploySpec{Method: method}}},
 			}
-			tokens, err := ReadRegistryTokens(p, nil)
+			secrets := map[primitive.Identifier]lane.SecretString{"registry-token": lane.NewSecretString(tt.token)}
+			tokens, err := ReadRegistryTokens(p, secrets)
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("ReadRegistryTokens: %v", err)
@@ -130,6 +128,41 @@ func TestReadRegistryTokensChecksBeforeUse(t *testing.T) {
 			}
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("err = %v, want an error containing %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// TestReadRegistryTokensKeysEachAuthorityOnce proves which steps a registry
+// token is taken for: a container step and a deploy of another method take
+// none, and the deploy targets of one authority, which lane validation gives
+// one token, are keyed once, under that authority.
+func TestReadRegistryTokensKeysEachAuthorityOnce(t *testing.T) {
+	tests := []struct {
+		name  string
+		steps []lane.Step
+		want  int
+	}{
+		{name: "no registry deploy", steps: []lane.Step{
+			{ID: "build", Image: primitive.ImageRefPtr("images.example.com/library/alpine@sha256:" + strings.Repeat("ab", 32)), Args: []string{"build"}},
+			{ID: "rollout", Deploy: &lane.DeploySpec{Method: lane.DeployKubernetes{Type: "kubernetes"}}},
+		}},
+		{name: "two targets of one authority", steps: []lane.Step{
+			{ID: "deploy", Deploy: &lane.DeploySpec{Method: DeployRegistryForTest()}},
+			{ID: "mirror", Deploy: &lane.DeploySpec{Method: DeployRegistryForTest()}},
+		}, want: 1},
+	}
+	token := fakeIDToken(`{"aud":"https://registry.example.com","iat":1000,"exp":1600}`)
+	secrets := map[primitive.Identifier]lane.SecretString{"registry-token": lane.NewSecretString(token)}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &lane.Lane{OIDC: lane.OIDCConfig{Audience: "sigstore"}, Steps: tt.steps}
+			tokens, err := ReadRegistryTokens(p, secrets)
+			if err != nil {
+				t.Fatalf("ReadRegistryTokens: %v", err)
+			}
+			if len(tokens) != tt.want {
+				t.Fatalf("tokens for %d authorities, want %d", len(tokens), tt.want)
 			}
 		})
 	}

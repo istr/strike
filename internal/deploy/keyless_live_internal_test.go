@@ -66,7 +66,7 @@ func TestKeylessLive(t *testing.T) {
 			t.Fatalf("harness material missing (run make up / rekor-pubkey / tsa-certchain / ctlog-pubkey): %v", statErr)
 		}
 	}
-	t.Setenv("SIGSTORE_ID_TOKEN", testutil.MintIDToken(t, liveIssuer, testutil.HarnessBuilderClient, caddyRoot))
+	minted := testutil.MintIDToken(t, liveIssuer, testutil.HarnessBuilderClient, caddyRoot)
 
 	dialer, dialerErr := testutil.HarnessDialer(harness)
 	if dialerErr != nil {
@@ -83,9 +83,9 @@ func TestKeylessLive(t *testing.T) {
 		TSA:    endpoint.HTTPS{Address: endpoint.MustParseURL("https://tsa.127.0.0.1.sslip.io:3004"), Trust: trust},
 	}
 
-	// The token goes through the deploy's own read and pre-check, and the
-	// producer checks the issued certificate against the identity and the
-	// ref pin the harness issuer fills.
+	// The token goes through the run's own pre-check, and the producer checks
+	// the issued certificate against the identity and the ref pin the
+	// harness issuer fills.
 	ref := primitive.GitRef("refs/heads/main")
 	liveOIDC := lane.OIDCConfig{
 		Issuer:     endpoint.MustParseURL(liveIssuer),
@@ -93,13 +93,9 @@ func TestKeylessLive(t *testing.T) {
 		Extensions: lane.FulcioExtensions{SourceRepositoryRef: &ref},
 		Token:      "builder-token",
 	}
-	d := &Deployer{
-		OIDC: liveOIDC,
-		Lane: &lane.Lane{Secrets: map[primitive.Identifier]lane.SecretSource{liveOIDC.Token: "env://SIGSTORE_ID_TOKEN"}},
-	}
-	token, err := d.builderToken()
+	token, err := ReadBuilderToken(&lane.Lane{OIDC: liveOIDC}, map[primitive.Identifier]lane.SecretString{liveOIDC.Token: lane.NewSecretString(minted)})
 	if err != nil {
-		t.Fatalf("builderToken: %v", err)
+		t.Fatalf("ReadBuilderToken: %v", err)
 	}
 
 	statements := make([][]byte, 3)

@@ -102,9 +102,11 @@ func certPEM(cert *x509.Certificate) []byte {
 func TestVerifyTransports(t *testing.T) {
 	dir := t.TempDir()
 	valid := unsignedToken(`{"aud":"https://registry.example.com","iat":1000,"exp":1600}`)
-	t.Setenv("STRIKE_TEST_REGISTRY_TOKEN", valid)
-	t.Setenv("STRIKE_TEST_LONG_TOKEN", unsignedToken(`{"aud":"https://registry.example.com","iat":1000,"exp":1901}`))
-	t.Setenv("STRIKE_TEST_SIGSTORE_TOKEN", unsignedToken(`{"aud":"sigstore","iat":1000,"exp":1600}`))
+	env := lookupIn(map[string]string{
+		"STRIKE_TEST_REGISTRY_TOKEN": valid,
+		"STRIKE_TEST_LONG_TOKEN":     unsignedToken(`{"aud":"https://registry.example.com","iat":1000,"exp":1901}`),
+		"STRIKE_TEST_SIGSTORE_TOKEN": unsignedToken(`{"aud":"sigstore","iat":1000,"exp":1600}`),
+	})
 	tokenFile := writeFile(t, dir, "token", []byte(valid+"\n"))
 
 	root, rootKey := newCert(t, "verify test root", true, nil, nil)
@@ -153,9 +155,9 @@ func TestVerifyTransports(t *testing.T) {
 		{name: "uc2 step not a registry deploy", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: source, deployStep: "build"}, wantErr: []string{`--deploy-step "build" names no registry deploy of the lane; its registry deploys are [deploy]`}},
 		{name: "uc2 two registry deploys", laneFile: twoDeploys, opts: verifyOptions{subjectRef: uc2Subject, registryToken: source}, wantErr: []string{"the lane has 2 registry deploys [deploy deploy-b]; --deploy-step selects"}},
 		{name: "uc2 subject elsewhere", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc1Subject, registryToken: source}, wantErr: []string{"the registry token is for registry.example.com, and the subject is on 127.0.0.1:1"}},
-		{name: "uc2 token given as a value", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: valid}, wantErr: []string{"a token is never given as a value"}},
+		{name: "uc2 token given as a value", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: valid}, wantErr: []string{"a secret is never given as a value"}},
 		{name: "uc2 token variable unset", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: unsetSource}, wantErr: []string{`env variable "STRIKE_TEST_UNSET_REGISTRY_TOKEN" not set`}},
-		{name: "uc2 token file missing", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: "file://" + filepath.Join(dir, "missing")}, wantErr: []string{"--registry-token: stat"}},
+		{name: "uc2 token file missing", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: "file://" + filepath.Join(dir, "missing")}, wantErr: []string{"--registry-token: secret file", "stat"}},
 		{name: "uc2 token over the bound", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: longSource}, wantErr: []string{"exceeds the 900s bound"}},
 		{name: "uc2 oidc audience", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: sigstoreSource}, wantErr: []string{`its audience contains the oidc audience "sigstore"`}},
 	}
@@ -169,7 +171,9 @@ func TestVerifyTransports(t *testing.T) {
 				}
 				p = parsed
 			}
-			src, err := verifyTransports(tt.opts, p, registry.SystemTransports{})
+			opts := tt.opts
+			opts.env = env
+			src, err := verifyTransports(opts, p, registry.SystemTransports{})
 			if len(tt.wantErr) > 0 {
 				if err == nil {
 					t.Fatal("want an error, got nil")
@@ -204,7 +208,6 @@ func TestVerifyTransports(t *testing.T) {
 // registry does not chain to, the read is refused before any verdict.
 func TestRunVerifyUC1RegistryToken(t *testing.T) {
 	token := unsignedToken(`{"aud":"https://registry.example.com","iat":1000,"exp":1600}`)
-	t.Setenv("STRIKE_TEST_REGISTRY_TOKEN", token)
 	source := "env://STRIKE_TEST_REGISTRY_TOKEN"
 	inner := regtest.Registry(t, true)
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -237,6 +240,7 @@ func TestRunVerifyUC1RegistryToken(t *testing.T) {
 
 	dir := t.TempDir()
 	opts := verifyOptions{
+		env:           lookupIn(map[string]string{"STRIKE_TEST_REGISTRY_TOKEN": token}),
 		subjectRef:    host + "/app@sha256:" + subjectHex,
 		identity:      goldenIdentity,
 		issuer:        goldenIssuer,

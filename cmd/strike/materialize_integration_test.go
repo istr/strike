@@ -227,8 +227,10 @@ func TestMaterializeStepImageLive_Integration(t *testing.T) {
 	ctx := context.Background()
 	caddyRoot := materializeHarness(t, engine)
 	client := materializeEngineClient(t)
-	t.Setenv("SIGSTORE_ID_TOKEN", testutil.MintIDToken(t, itestIssuer, testutil.HarnessBuilderClient, caddyRoot))
-	t.Setenv("REGISTRY_ID_TOKEN", testutil.MintIDToken(t, itestIssuer, testutil.HarnessRegistryClient, caddyRoot))
+	env := map[string]string{
+		"SIGSTORE_ID_TOKEN": testutil.MintIDToken(t, itestIssuer, testutil.HarnessBuilderClient, caddyRoot),
+		"REGISTRY_ID_TOKEN": testutil.MintIDToken(t, itestIssuer, testutil.HarnessRegistryClient, caddyRoot),
+	}
 
 	removeImageByName(ctx, t, client, materializeFixture)
 	present, err := engine.ImageExists(ctx, materializeFixture)
@@ -241,7 +243,7 @@ func TestMaterializeStepImageLive_Integration(t *testing.T) {
 
 	repo := fmt.Sprintf("strike-itest-materialize-%d", clock.Wall().UnixNano())
 	lanePath := writeMaterializeLane(t, caddyRoot, materializeFixture, repo)
-	rc := newLiveRunContext(ctx, t, engine, lanePath)
+	rc := newLiveRunContext(ctx, t, engine, lanePath, env)
 	if runErr := rc.runtime.Run(rc.runStep); runErr != nil {
 		t.Fatalf("lane run with the image absent: %v", runErr)
 	}
@@ -253,7 +255,7 @@ func TestMaterializeStepImageLive_Integration(t *testing.T) {
 		t.Fatalf("%s does not resolve after the run", materializeFixture)
 	}
 
-	again := newLiveRunContext(ctx, t, engine, lanePath)
+	again := newLiveRunContext(ctx, t, engine, lanePath, env)
 	if runErr := again.runtime.Run(again.runStep); runErr != nil {
 		t.Fatalf("lane run with the image present: %v", runErr)
 	}
@@ -267,11 +269,16 @@ func TestMaterializeMissingDigestLive_Integration(t *testing.T) {
 	ctx := context.Background()
 	caddyRoot := materializeHarness(t, engine)
 	client := materializeEngineClient(t)
-	t.Setenv("REGISTRY_ID_TOKEN", testutil.MintIDToken(t, itestIssuer, testutil.HarnessRegistryClient, caddyRoot))
+	// The run reads and checks every token before its first step, the
+	// builder token among them, although this lane never reaches its deploy.
+	env := map[string]string{
+		"SIGSTORE_ID_TOKEN": testutil.MintIDToken(t, itestIssuer, testutil.HarnessBuilderClient, caddyRoot),
+		"REGISTRY_ID_TOKEN": testutil.MintIDToken(t, itestIssuer, testutil.HarnessRegistryClient, caddyRoot),
+	}
 
 	repo := fmt.Sprintf("strike-itest-materialize-missing-%d", clock.Wall().UnixNano())
 	lanePath := writeMaterializeLane(t, caddyRoot, materializeMissing, repo)
-	rc := newLiveRunContext(ctx, t, engine, lanePath)
+	rc := newLiveRunContext(ctx, t, engine, lanePath, env)
 	before := containerCount(ctx, t, client)
 	runErr := rc.runtime.Run(rc.runStep)
 	if runErr == nil {

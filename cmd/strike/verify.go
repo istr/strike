@@ -28,6 +28,9 @@ import (
 
 // verifyOptions are the parsed inputs for one verification.
 type verifyOptions struct {
+	// env looks up the environment strike read when it started; a
+	// --registry-token env:// source is read through it.
+	env           func(string) (string, bool)
 	subjectRef    string
 	identity      string
 	issuer        string
@@ -42,9 +45,9 @@ type verifyOptions struct {
 // cmdVerify parses the verify flags and runs the verification, exiting non-zero
 // on any failure. Verified statements go to stdout; sentinels and diagnostics
 // go to stderr (via log).
-func cmdVerify(args []string) {
+func cmdVerify(args []string, env func(string) (string, bool)) {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
-	var opts verifyOptions
+	opts := verifyOptions{env: env}
 	fs.StringVar(&opts.identity, "identity", "", "expected signer identity (UC1)")
 	fs.StringVar(&opts.issuer, "issuer", "", "expected OIDC issuer (UC1)")
 	fs.StringVar(&opts.trustRootRef, "trust-root-ref", "", "digest-pinned OCI image whose sole layer is a trusted_root.json (override)")
@@ -142,7 +145,11 @@ func verifyTransports(opts verifyOptions, p *lane.Lane, anonymous registry.Syste
 	if authority != onSubject {
 		return nil, fmt.Errorf("the registry token is for %s, and the subject is on %s; verify presents the token to its own registry only", authority, onSubject)
 	}
-	token, err := readRegistryTokenFlag(opts.registryToken)
+	// The flag is a source, env://NAME or file://path, never the token itself,
+	// read as a lane's secret source is; a file is read through
+	// lane.FilePath, the path check --lane is read through.
+	source := lane.SecretSource(opts.registryToken)
+	token, err := lane.ReadSecret(source, opts.env, readFlagFile)
 	if err != nil {
 		return nil, fmt.Errorf("--registry-token: %w", err)
 	}
@@ -214,28 +221,6 @@ func selectDeployTarget(p *lane.Lane, step primitive.Identifier) (lane.DeployReg
 		return lane.DeployRegistryTarget{}, fmt.Errorf("the lane has %d registry deploys %v; --deploy-step selects the one the registry token is for", len(targets), ids)
 	}
 	return targets[0], nil
-}
-
-// readRegistryTokenFlag reads the registry token --registry-token names. The
-// flag is a source, env://NAME or file://path, never the token itself, and an
-// error never repeats it. A file is read through lane.FilePath, the path
-// check --lane is read through, and its trailing newlines are dropped.
-func readRegistryTokenFlag(source string) (lane.SecretString, error) {
-	if variable, ok := strings.CutPrefix(source, "env://"); ok && variable != "" {
-		val, set := os.LookupEnv(variable)
-		if !set {
-			return lane.SecretString{}, fmt.Errorf("env variable %q not set", variable)
-		}
-		return lane.NewSecretString(val), nil
-	}
-	if path, ok := strings.CutPrefix(source, "file://"); ok && path != "" {
-		data, err := readFlagFile(path)
-		if err != nil {
-			return lane.SecretString{}, err
-		}
-		return lane.NewSecretString(strings.TrimRight(string(data), "\n")), nil
-	}
-	return lane.SecretString{}, errors.New("the source is neither env://NAME nor file://path; a token is never given as a value")
 }
 
 // readRootCA reads the root CA certificate --registry-ca names, file://path.

@@ -3,9 +3,11 @@ package lane
 import (
 	"encoding"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/istr/strike/internal/primitive"
@@ -55,59 +57,64 @@ func (s SecretString) MarshalJSON() ([]byte, error) {
 	return []byte(`"[REDACTED]"`), nil
 }
 
-func readFileSecret(root *os.Root, path string) (val string, err error) {
-	f, err := root.Open(path)
-	if err != nil {
-		return "", fmt.Errorf("secret file %q: %w", path, err)
-	}
-	defer func() {
-		if cerr := f.Close(); cerr != nil && err == nil {
-			err = cerr
+// ReadSecret reads the secret value source names: env://NAME through env,
+// the lookup into the environment strike read when it started, and
+// file://path through read, with its trailing newlines dropped. A variable
+// that is set but empty, and a file that is empty without its trailing
+// newlines, are errors (ADR-049). An error names the source and never repeats
+// a value; a source of neither form is not echoed, because a caller may have
+// given the value itself.
+func ReadSecret(source SecretSource, env func(string) (string, bool), read func(string) ([]byte, error)) (SecretString, error) {
+	if name, ok := strings.CutPrefix(string(source), "env://"); ok && name != "" {
+		value, set := env(name)
+		switch {
+		case !set:
+			return SecretString{}, fmt.Errorf("env variable %q not set", name)
+		case value == "":
+			return SecretString{}, fmt.Errorf("env variable %q is set but empty", name)
 		}
-	}()
-	data, err := io.ReadAll(f)
-	if err != nil {
-		return "", err
+		return NewSecretString(value), nil
 	}
-	return strings.TrimRight(string(data), "\n"), nil
-}
-
-// ReadSecret reads a secret value from the source URI (env:// or file://).
-// File secrets are resolved through the lane root scope.
-func ReadSecret(source SecretSource, root *os.Root) (SecretString, error) {
-	s := string(source)
-	switch {
-	case len(s) > 6 && s[:6] == "env://":
-		val, ok := os.LookupEnv(s[6:])
-		if !ok {
-			return SecretString{}, fmt.Errorf("env variable %q not set", s[6:])
-		}
-		return NewSecretString(val), nil
-	case len(s) > 7 && s[:7] == "file://":
-		val, err := readFileSecret(root, s[7:])
+	if path, ok := strings.CutPrefix(string(source), "file://"); ok && path != "" {
+		data, err := read(path)
 		if err != nil {
-			return SecretString{}, err
+			return SecretString{}, fmt.Errorf("secret file %q: %w", path, err)
 		}
-		return NewSecretString(val), nil
-	default:
-		return SecretString{}, fmt.Errorf("unknown secret source: %q (supported: env://, file://)", s)
+		value := strings.TrimRight(string(data), "\n")
+		if value == "" {
+			return SecretString{}, fmt.Errorf("secret file %q is empty", path)
+		}
+		return NewSecretString(value), nil
 	}
+	return SecretString{}, errors.New("the secret source is neither env://NAME nor file://path; a secret is never given as a value")
 }
 
-// ResolveSecrets resolves all secret references to their values.
-// File secrets are resolved through the lane root scope.
-func ResolveSecrets(refs []SecretRef, sources map[primitive.Identifier]SecretSource, root *os.Root) (map[string]SecretString, error) {
-	result := map[string]SecretString{}
+// ReadSecrets reads every secret the lane declares, once, after the lane is
+// read and before its first step: a file:// source through root, the lane
+// directory, and an env:// source through env. A declared secret its source
+// does not deliver fails the run before any step starts (ADR-049). The
+// secrets are read in the order of their names, so the first error is the
+// same on every run.
+func ReadSecrets(sources map[primitive.Identifier]SecretSource, env func(string) (string, bool), root *os.Root) (map[primitive.Identifier]SecretString, error) {
+	secrets := make(map[primitive.Identifier]SecretString, len(sources))
+	for _, name := range slices.Sorted(maps.Keys(sources)) {
+		value, err := ReadSecret(sources[name], env, root.ReadFile)
+		if err != nil {
+			return nil, fmt.Errorf("secret %q: %w", name, err)
+		}
+		secrets[name] = value
+	}
+	return secrets, nil
+}
+
+// ResolveSecrets returns the secrets a step references, each under the
+// environment variable its reference names, taken from read, the secrets the
+// run read before its first step. A step receives the secrets it references
+// and no other; lane validation keeps every reference declared (ADR-049).
+func ResolveSecrets(refs []SecretRef, read map[primitive.Identifier]SecretString) map[string]SecretString {
+	secrets := make(map[string]SecretString, len(refs))
 	for _, ref := range refs {
-		source, ok := sources[ref.Name]
-		if !ok {
-			return nil, fmt.Errorf("secret %q not defined in lane.secrets", ref.Name)
-		}
-		val, err := ReadSecret(source, root)
-		if err != nil {
-			return nil, fmt.Errorf("secret %q: %w", ref.Name, err)
-		}
-		result[ref.Env] = val
+		secrets[ref.Env] = read[ref.Name]
 	}
-	return result, nil
+	return secrets
 }

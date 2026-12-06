@@ -20,46 +20,74 @@ func fakeIDToken(claims string) string {
 	return "e30." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".x"
 }
 
-// TestSignStatementsRejectsTokenBeforeFulcio proves the fail-closed pre-check:
-// a real-path deploy (produceBundles == nil) whose builder token cannot be
-// read, is malformed, names an issuer other than the lane-declared one, or
-// lives longer than the bound aborts before any keyless endpoint is
-// contacted. Hermetic: the abort fires before the produce closure exists, so
-// no network is touched.
-func TestSignStatementsRejectsTokenBeforeFulcio(t *testing.T) {
+// TestReadBuilderTokenChecksBeforeUse proves the fail-closed checks on the
+// builder token before the first step (ADR-058 D4): a token that is
+// malformed, names an issuer other than the lane-declared one, carries no
+// lifetime or lives longer than the bound is refused before any keyless
+// endpoint is contacted, and a token of the lane's issuer within the bound is
+// returned. The run read the token before; a source that does not deliver it
+// fails there (lane.ReadSecrets).
+func TestReadBuilderTokenChecksBeforeUse(t *testing.T) {
 	tests := []struct {
 		name    string
-		source  lane.SecretSource
 		token   string
 		wantErr string
 	}{
-		{name: "unset variable", source: "env://STRIKE_TEST_UNSET_BUILDER_TOKEN", wantErr: "oidc token \"builder-token\""},
-		{name: "malformed token", source: "env://SIGSTORE_ID_TOKEN", token: "not-a-jwt", wantErr: "malformed identity token"},
-		{name: "foreign issuer", source: "env://SIGSTORE_ID_TOKEN", token: fakeIDToken(`{"iss":"https://evil.example","iat":1000,"exp":1600}`), wantErr: "does not match the lane-declared issuer"},
-		{name: "no lifetime", source: "env://SIGSTORE_ID_TOKEN", token: fakeIDToken(`{"iss":"https://idp.example.com"}`), wantErr: "no valid iat and exp"},
-		{name: "lifetime over bound", source: "env://SIGSTORE_ID_TOKEN", token: fakeIDToken(`{"iss":"https://idp.example.com","iat":1000,"exp":1901}`), wantErr: "exceeds the 900s bound"},
+		{name: "malformed token", token: "not-a-jwt", wantErr: "malformed identity token"},
+		{name: "foreign issuer", token: fakeIDToken(`{"iss":"https://evil.example","iat":1000,"exp":1600}`), wantErr: "does not match the lane-declared issuer"},
+		{name: "no lifetime", token: fakeIDToken(`{"iss":"https://idp.example.com"}`), wantErr: "no valid iat and exp"},
+		{name: "lifetime over bound", token: fakeIDToken(`{"iss":"https://idp.example.com","iat":1000,"exp":1901}`), wantErr: "exceeds the 900s bound"},
+		{name: "the lane's issuer", token: fakeIDToken(`{"iss":"https://idp.example.com","iat":1000,"exp":1600}`)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("SIGSTORE_ID_TOKEN", tt.token)
-			d := &Deployer{
-				OIDC: lane.OIDCConfig{
-					Issuer:   endpoint.MustParseURL("https://idp.example.com"),
-					Identity: "strike@example.com",
-					Token:    "builder-token",
-				},
-				Lane: &lane.Lane{Secrets: map[primitive.Identifier]lane.SecretSource{"builder-token": tt.source}},
+			p := &lane.Lane{OIDC: lane.OIDCConfig{
+				Issuer:   endpoint.MustParseURL("https://idp.example.com"),
+				Identity: "strike@example.com",
+				Token:    "builder-token",
+			}}
+			secrets := map[primitive.Identifier]lane.SecretString{"builder-token": lane.NewSecretString(tt.token)}
+			got, err := ReadBuilderToken(p, secrets)
+			if tt.wantErr == "" {
+				if err != nil || got.Expose() != tt.token {
+					t.Fatalf("ReadBuilderToken = %v; want the token it was given", err)
+				}
+				return
 			}
-			att := &Attestation{
-				Sealed: Sealed{
-					LaneID:     "demo",
-					LaneDigest: "",
-					Artifacts: map[primitive.Identifier]record.Artifact{
-						"b-image": {Digest: primitive.DigestFromHex(strings.Repeat("b", 64))},
-					},
-					Peers: map[primitive.Identifier][]endpoint.Endpoint{},
-				},
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want an error containing %q", err, tt.wantErr)
 			}
+		})
+	}
+}
+
+// TestSignStatementsPresentsTheBuilderToken proves that a real-path deploy
+// (produceBundles == nil) hands the keyless chain the deployer's
+// BuilderToken, the token the run read and checked before its first step:
+// the chain takes the subject its proof of possession signs from that token
+// before it contacts Fulcio, so a token that names no subject, or no token,
+// fails there. Hermetic: the chain stops before its first dial.
+func TestSignStatementsPresentsTheBuilderToken(t *testing.T) {
+	tests := []struct {
+		name    string
+		token   string
+		wantErr string
+	}{
+		{name: "a token without a subject", token: fakeIDToken(`{"iss":"https://idp.example.com","iat":1000,"exp":1600}`), wantErr: "token has neither email nor sub claim"},
+		{name: "no token", wantErr: "malformed identity token"},
+	}
+	att := &Attestation{
+		Sealed: Sealed{
+			LaneID: "demo",
+			Artifacts: map[primitive.Identifier]record.Artifact{
+				"image": {Digest: primitive.DigestFromHex(strings.Repeat("b", 64))},
+			},
+			Peers: map[primitive.Identifier][]endpoint.Endpoint{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := &Deployer{BuilderToken: lane.NewSecretString(tt.token)}
 			_, err := d.signStatements(context.Background(), att, "deploy-step", nil)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("err = %v, want an error containing %q", err, tt.wantErr)

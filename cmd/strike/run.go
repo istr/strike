@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -43,13 +42,14 @@ type runContext struct {
 	// authority, read and checked once at run start (ADR-058 amendment
 	// 2026-11-08).
 	registryTokens map[string]lane.SecretString
+	secrets        map[primitive.Identifier]lane.SecretString // every secret the lane declares, read once before the first step (ADR-049)
+	builderToken   lane.SecretString                          // the builder's identity token, checked before the first step (ADR-058 D4)
 	lane           *lane.Lane
 	laneDigest     primitive.Digest
 	dag            *lane.DAG
 	stepIndex      map[primitive.Identifier]*lane.Step
 	capsules       map[primitive.Identifier]*capsule.NetworkCapsule // run-step name -> pre-built capsule
-	laneRoot       *os.Root
-	sourceDate     clock.Time // the SBOM timestamp of every deploy, parsed when strike started
+	sourceDate     clock.Time                                       // the SBOM timestamp of every deploy, parsed when strike started
 	trust          trustVolumes
 	laneDir        string
 	resolverID     transport.ConnectionIdentity
@@ -167,7 +167,7 @@ func (rc *runContext) executeDeploy(ctx context.Context, step *lane.Step, stepID
 		BaseSBOMSigners: rc.lane.BaseSBOMSigners,
 		ArtifactRefs:    step.Deploy.Artifacts,
 		Lane:            rc.lane,
-		LaneRoot:        rc.laneRoot,
+		BuilderToken:    rc.builderToken,
 		LaneID:          rc.lane.ID,
 		LaneDigest:      rc.laneDigest,
 		CA:              rc.ca,
@@ -461,10 +461,7 @@ func (rc *runContext) resolvePackInputs(ctx context.Context, step *lane.Step, sa
 }
 
 func (rc *runContext) executeContainerStep(ctx context.Context, step *lane.Step, stepID primitive.Identifier, safeName string, inputs stepInputs) error {
-	secrets, err := lane.ResolveSecrets(step.Secrets, rc.lane.Secrets, rc.laneRoot)
-	if err != nil {
-		return fmt.Errorf("%s: secrets: %w", safeName, err)
-	}
+	secrets := lane.ResolveSecrets(step.Secrets, rc.secrets)
 
 	inputSeeds, inputMounts, err := rc.buildInputDelivery(ctx, step, inputs)
 	if err != nil {

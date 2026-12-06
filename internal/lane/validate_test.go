@@ -66,6 +66,8 @@ func TestValidateLane_Reject(t *testing.T) {
 		{"invalid_registry_unparseable_ref.yaml", "pack base \"images.example.com/library/Golang"},
 		{"invalid_registry_target_token_differs.yaml", "deploy step \"deploy-2\" target registry.example.com declares another credential token (\"registry-token-2\") than deploy step \"deploy\""},
 		{"invalid_registry_target_anchor_differs.yaml", "deploy step \"deploy-2\" target registry.example.com declares another trust anchor than deploy step \"deploy\""},
+		{"invalid_secret_undeclared.yaml", "step \"clone\": secret \"git-token\" is not declared in lane.secrets"},
+		{"invalid_secret_dangling.yaml", "secret \"unused-token\" is declared in lane.secrets and referenced by no step, oidc token or registry credential"},
 	}
 
 	matches, err := filepath.Glob("testdata/validate/invalid_*.yaml")

@@ -167,6 +167,33 @@ func TestParseSourceDate(t *testing.T) {
 	}
 }
 
+// TestLookup pins that Lookup serves the environment Parse read: a set
+// variable with its value, a set but empty one as set, and an unset one as
+// unset.
+func TestLookup(t *testing.T) {
+	cfg, err := config.Parse([]string{"verify"}, []string{"STRIKE_TEST_TOKEN=abc", "STRIKE_TEST_EMPTY="})
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	tests := []struct {
+		name    string
+		want    string
+		wantSet bool
+	}{
+		{name: "STRIKE_TEST_TOKEN", want: "abc", wantSet: true},
+		{name: "STRIKE_TEST_EMPTY", want: "", wantSet: true},
+		{name: "STRIKE_TEST_UNSET", want: "", wantSet: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, set := cfg.Lookup(tt.name)
+			if got != tt.want || set != tt.wantSet {
+				t.Errorf("Lookup(%q) = %q, %v; want %q, %v", tt.name, got, set, tt.want, tt.wantSet)
+			}
+		})
+	}
+}
+
 // TestParseReadsTheEngineSettings pins that Parse reads the engine settings
 // as ParseEngine does and fails on the same input.
 func TestParseReadsTheEngineSettings(t *testing.T) {

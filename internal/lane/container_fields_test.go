@@ -92,9 +92,9 @@ func TestParse_ContainerFieldsOnDeployAndPack(t *testing.T) {
 }
 
 // writeStepVariant loads the fixture raw, declares the lane secret
-// step-secret, sets field of steps[step] to value, and writes the document as
-// JSON, which the lane parser reads as YAML, to a temporary file whose path
-// it returns.
+// step-secret, which the container step steps[0] references, sets field of
+// steps[step] to value, and writes the document as JSON, which the lane
+// parser reads as YAML, to a temporary file whose path it returns.
 func writeStepVariant(t *testing.T, raw []byte, step int, field string, value any) string {
 	t.Helper()
 	var doc map[string]any
@@ -110,6 +110,11 @@ func writeStepVariant(t *testing.T, raw []byte, step int, field string, value an
 	if !ok || step >= len(steps) {
 		t.Fatalf("fixture has no step %d", step)
 	}
+	clone, ok := steps[0].(map[string]any)
+	if !ok {
+		t.Fatal("fixture step 0 is not a map")
+	}
+	clone["secrets"] = []any{map[string]any{"name": "step-secret", "env": "STEP_SECRET"}}
 	st, ok := steps[step].(map[string]any)
 	if !ok {
 		t.Fatalf("fixture step %d is not a map", step)

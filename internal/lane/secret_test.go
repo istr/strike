@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/istr/strike/internal/lane"
@@ -21,96 +22,157 @@ func randomHex(t *testing.T) string {
 	return hex.EncodeToString(buf[:])
 }
 
-func TestReadSecret_EnvSet(t *testing.T) {
+// lookup returns a lookup into env, the way Config.Lookup serves the
+// environment strike read when it started.
+func lookup(env map[string]string) func(string) (string, bool) {
+	return func(name string) (string, bool) {
+		value, set := env[name]
+		return value, set
+	}
+}
+
+// TestReadSecret pins the two source forms and what each rejects: an env://
+// variable that is unset or set but empty, and a file:// file that is absent
+// or empty without its trailing newlines, are errors that name the source; a
+// source of neither form is an error that does not echo it.
+func TestReadSecret(t *testing.T) {
 	val := randomHex(t)
-	t.Setenv("STRIKE_TEST_SECRET", val)
-	root := openTestRoot(t, t.TempDir())
-	got, err := lane.ReadSecret("env://STRIKE_TEST_SECRET", root)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got.Expose() != val {
-		t.Fatalf("got %q, want %q", got.Expose(), val)
-	}
-}
-
-func TestReadSecret_EnvUnset(t *testing.T) {
-	root := openTestRoot(t, t.TempDir())
-	_, err := lane.ReadSecret("env://STRIKE_TEST_UNSET_VAR_XYZ", root)
-	if err == nil {
-		t.Fatal("expected error for unset env variable")
-	}
-}
-
-func TestReadSecret_FileExists(t *testing.T) {
-	want := randomHex(t)
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "secret.txt"), []byte(want), 0o600); err != nil {
-		t.Fatal(err)
+	for name, content := range map[string]string{"secret.txt": val, "newlines.txt": val + "\n\n", "empty.txt": "", "blank.txt": "\n\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-
 	root := openTestRoot(t, dir)
-	got, err := lane.ReadSecret(lane.SecretSource("file://secret.txt"), root)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	env := lookup(map[string]string{"STRIKE_TEST_SECRET": val, "STRIKE_TEST_EMPTY": ""})
+	tests := []struct {
+		name    string
+		source  lane.SecretSource
+		want    string
+		wantErr string
+	}{
+		{name: "env set", source: "env://STRIKE_TEST_SECRET", want: val},
+		{name: "env unset", source: "env://STRIKE_TEST_UNSET", wantErr: `env variable "STRIKE_TEST_UNSET" not set`},
+		{name: "env set but empty", source: "env://STRIKE_TEST_EMPTY", wantErr: `env variable "STRIKE_TEST_EMPTY" is set but empty`},
+		{name: "file", source: "file://secret.txt", want: val},
+		{name: "file with trailing newlines", source: "file://newlines.txt", want: val},
+		{name: "file absent", source: "file://absent.txt", wantErr: `secret file "absent.txt": `},
+		{name: "file empty", source: "file://empty.txt", wantErr: `secret file "empty.txt" is empty`},
+		{name: "file of newlines", source: "file://blank.txt", wantErr: `secret file "blank.txt" is empty`},
+		{name: "unknown scheme", source: "ftp://example.com/secret", wantErr: "the secret source is neither env://NAME nor file://path"},
+		{name: "env without a name", source: "env://", wantErr: "the secret source is neither env://NAME nor file://path"},
 	}
-	if got.Expose() != want {
-		t.Fatalf("got %q, want %q", got.Expose(), want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := lane.ReadSecret(tt.source, env, root.ReadFile)
+			if tt.wantErr != "" {
+				if err == nil || !strings.HasPrefix(err.Error(), tt.wantErr) {
+					t.Fatalf("ReadSecret(%q) error = %v, want one starting %q", tt.source, err, tt.wantErr)
+				}
+				if strings.Contains(err.Error(), val) {
+					t.Fatalf("ReadSecret(%q) error repeats the value", tt.source)
+				}
+				return
+			}
+			if err != nil || got.Expose() != tt.want {
+				t.Fatalf("ReadSecret(%q) = %q, %v; want %q", tt.source, got.Expose(), err, tt.want)
+			}
+		})
 	}
 }
 
-func TestReadSecret_FileMissing(t *testing.T) {
-	root := openTestRoot(t, t.TempDir())
-	_, err := lane.ReadSecret("file://nonexistent.txt", root)
-	if err == nil {
-		t.Fatal("expected error for missing file")
-	}
-}
-
-func TestReadSecret_UnknownScheme(t *testing.T) {
-	root := openTestRoot(t, t.TempDir())
-	_, err := lane.ReadSecret("ftp://example.com/secret", root)
-	if err == nil {
-		t.Fatal("expected error for unknown scheme")
-	}
-}
-
-func TestResolveSecrets_MissingDefinition(t *testing.T) {
-	refs := []lane.SecretRef{{Name: "missing", Env: "MISSING"}}
-	sources := map[primitive.Identifier]lane.SecretSource{}
-	root := openTestRoot(t, t.TempDir())
-
-	_, err := lane.ResolveSecrets(refs, sources, root)
-	if err == nil {
-		t.Fatal("expected error for missing secret definition")
-	}
-}
-
-func TestResolveSecrets_Valid(t *testing.T) {
+// TestReadSecrets pins that every declared secret is read, file:// through
+// the lane root, and that the first secret in name order whose source does
+// not deliver it fails the read with its name.
+func TestReadSecrets(t *testing.T) {
 	valA := randomHex(t)
 	valB := randomHex(t)
-	t.Setenv("STRIKE_TEST_A", valA)
-	t.Setenv("STRIKE_TEST_B", valB)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte(valB+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := openTestRoot(t, dir)
+	env := lookup(map[string]string{"STRIKE_TEST_A": valA})
+	tests := []struct {
+		sources map[primitive.Identifier]lane.SecretSource
+		want    map[primitive.Identifier]string
+		name    string
+		wantErr string
+	}{
+		{
+			name:    "every source delivers",
+			sources: map[primitive.Identifier]lane.SecretSource{"s-alpha": "env://STRIKE_TEST_A", "s-beta": "file://b.txt"},
+			want:    map[primitive.Identifier]string{"s-alpha": valA, "s-beta": valB},
+		},
+		{
+			name:    "the first failing name",
+			sources: map[primitive.Identifier]lane.SecretSource{"s-alpha": "env://STRIKE_TEST_A", "s-beta": "env://STRIKE_TEST_UNSET", "s-gamma": "file://absent.txt"},
+			wantErr: `secret "s-beta": env variable "STRIKE_TEST_UNSET" not set`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := lane.ReadSecrets(tt.sources, env, root)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("ReadSecrets error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || len(got) != len(tt.want) {
+				t.Fatalf("ReadSecrets = %d secrets, %v; want %d", len(got), err, len(tt.want))
+			}
+			for name, want := range tt.want {
+				if got[name].Expose() != want {
+					t.Errorf("secret %q = %q, want %q", name, got[name].Expose(), want)
+				}
+			}
+		})
+	}
+}
 
-	refs := []lane.SecretRef{
-		{Name: "s-alpha", Env: "OUT_A"},
-		{Name: "s-beta", Env: "OUT_B"},
+// TestResolveSecrets pins what a step receives of the secrets the run read:
+// each secret it references, under the environment variable the reference
+// names, and no secret it does not reference.
+func TestResolveSecrets(t *testing.T) {
+	valA := randomHex(t)
+	valB := randomHex(t)
+	read := map[primitive.Identifier]lane.SecretString{
+		"s-alpha": lane.NewSecretString(valA),
+		"s-beta":  lane.NewSecretString(valB),
 	}
-	defs := map[primitive.Identifier]lane.SecretSource{
-		"s-alpha": "env://STRIKE_TEST_A",
-		"s-beta":  "env://STRIKE_TEST_B",
+	tests := []struct {
+		want map[string]string
+		name string
+		refs []lane.SecretRef
+	}{
+		{
+			name: "every reference under its variable",
+			refs: []lane.SecretRef{{Name: "s-alpha", Env: "OUT_A"}, {Name: "s-beta", Env: "OUT_B"}},
+			want: map[string]string{"OUT_A": valA, "OUT_B": valB},
+		},
+		{
+			name: "only what the step references",
+			refs: []lane.SecretRef{{Name: "s-beta", Env: "OUT_B"}},
+			want: map[string]string{"OUT_B": valB},
+		},
+		{
+			name: "no reference",
+			want: map[string]string{},
+		},
 	}
-
-	root := openTestRoot(t, t.TempDir())
-	result, err := lane.ResolveSecrets(refs, defs, root)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result["OUT_A"].Expose() != valA {
-		t.Errorf("OUT_A = %q, want %q", result["OUT_A"].Expose(), valA)
-	}
-	if result["OUT_B"].Expose() != valB {
-		t.Errorf("OUT_B = %q, want %q", result["OUT_B"].Expose(), valB)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := lane.ResolveSecrets(tt.refs, read)
+			if len(got) != len(tt.want) {
+				t.Fatalf("ResolveSecrets = %d secrets, want %d", len(got), len(tt.want))
+			}
+			for env, want := range tt.want {
+				if got[env].Expose() != want {
+					t.Errorf("%s = %q, want %q", env, got[env].Expose(), want)
+				}
+			}
+		})
 	}
 }
 

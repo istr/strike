@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -395,14 +394,15 @@ type registryClient struct {
 	token lane.SecretString
 }
 
-// ReadRegistryTokens reads the registry token of every registry deploy of p
-// once, when the run starts, keyed by the target's written authority, and
-// checks each before any use through CheckRegistryToken, fail-closed: its
-// lifetime stays within the bound, and its audience does not contain the
-// lane's oidc audience, because a token minted for Fulcio is never presented
-// to a registry (ADR-058 D3, amendment 2026-11-08). Lane validation gives the
-// deploy targets of one authority one token, so each authority is read once.
-func ReadRegistryTokens(p *lane.Lane, root *os.Root) (map[string]lane.SecretString, error) {
+// ReadRegistryTokens takes the registry token of every registry deploy of p
+// from secrets, the secrets the run read before its first step, keyed by the
+// target's written authority, and checks each before any use through
+// CheckRegistryToken, fail-closed: its lifetime stays within the bound, and
+// its audience does not contain the lane's oidc audience, because a token
+// minted for Fulcio is never presented to a registry (ADR-058 D3, amendment
+// 2026-11-08). Lane validation gives the deploy targets of one authority one
+// token, so each authority is checked once.
+func ReadRegistryTokens(p *lane.Lane, secrets map[primitive.Identifier]lane.SecretString) (map[string]lane.SecretString, error) {
 	tokens := map[string]lane.SecretString{}
 	for _, s := range p.Steps {
 		if s.Deploy == nil {
@@ -417,11 +417,8 @@ func ReadRegistryTokens(p *lane.Lane, root *os.Root) (map[string]lane.SecretStri
 			continue
 		}
 		cred := reg.Target.Credential.Token
-		token, err := lane.ReadSecret(p.Secrets[cred], root)
-		if err == nil {
-			err = CheckRegistryToken(token, p.OIDC.Audience)
-		}
-		if err != nil {
+		token := secrets[cred]
+		if err := CheckRegistryToken(token, p.OIDC.Audience); err != nil {
 			return nil, fmt.Errorf("deploy step %q: registry token %q: %w", s.ID, cred, err)
 		}
 		tokens[auth] = token

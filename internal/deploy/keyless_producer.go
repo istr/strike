@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -25,23 +24,6 @@ import (
 // tokenMaxLifetime bounds exp - iat of every identity token a deploy reads,
 // the builder token and the registry token, in seconds (ADR-058 D4).
 const tokenMaxLifetime = 15 * 60
-
-// readIDToken reads the identity token the named entry of secrets delivers,
-// resolving a file:// source through root, and decodes its claims,
-// fail-closed: a token whose lifetime, exp - iat, is not positive or exceeds
-// tokenMaxLifetime is refused before any use (ADR-058 D4). The token is not
-// verified here; the peer it is minted for verifies it.
-func readIDToken(secrets map[primitive.Identifier]lane.SecretSource, root *os.Root, name primitive.Identifier) (lane.SecretString, idTokenClaims, error) {
-	token, err := lane.ReadSecret(secrets[name], root)
-	if err != nil {
-		return lane.SecretString{}, idTokenClaims{}, err
-	}
-	claims, err := checkIDToken(token)
-	if err != nil {
-		return lane.SecretString{}, idTokenClaims{}, err
-	}
-	return token, claims, nil
-}
 
 // checkIDToken decodes the claims of an identity token and refuses it,
 // fail-closed, when its lifetime, exp - iat, is not positive or exceeds
@@ -77,20 +59,24 @@ func CheckRegistryToken(token lane.SecretString, oidcAudience string) error {
 	return nil
 }
 
-// builderToken reads the builder's identity token from the lane secret the
-// oidc block names and checks it before any Fulcio contact, fail-closed: its
-// lifetime stays within the bound (readIDToken), and its issuer is the
-// lane-declared issuer. The identity is checked on the certificate Fulcio
-// issues, before the first signature, because claim names differ per
-// provider and the certificate is what the verifier sees (ADR-041 decision 6
-// as amended by ADR-057 D2). strike never runs an interactive flow.
-func (d *Deployer) builderToken() (lane.SecretString, error) {
-	token, claims, err := readIDToken(d.Lane.Secrets, d.LaneRoot, d.OIDC.Token)
+// ReadBuilderToken takes the builder's identity token from secrets, the
+// secrets the run read before its first step, under the name the oidc block
+// gives, and checks it before any Fulcio contact, fail-closed: its lifetime,
+// exp - iat, is positive and within tokenMaxLifetime, and its issuer is the
+// lane-declared issuer (ADR-058 D4). The run calls it once, before its first
+// step. The token is not verified here; the peer it is minted for verifies
+// it. The identity is checked on the certificate Fulcio issues, before the
+// first signature, because claim names differ per provider and the
+// certificate is what the verifier sees (ADR-041 decision 6 as amended by
+// ADR-057 D2). strike never runs an interactive flow.
+func ReadBuilderToken(p *lane.Lane, secrets map[primitive.Identifier]lane.SecretString) (lane.SecretString, error) {
+	token := secrets[p.OIDC.Token]
+	claims, err := checkIDToken(token)
 	if err != nil {
-		return lane.SecretString{}, fmt.Errorf("keyless: oidc token %q: %w", d.OIDC.Token, err)
+		return lane.SecretString{}, fmt.Errorf("keyless: oidc token %q: %w", p.OIDC.Token, err)
 	}
-	if claims.Iss != d.OIDC.Issuer.URL() {
-		return lane.SecretString{}, fmt.Errorf("keyless: token issuer %q does not match the lane-declared issuer %q", claims.Iss, d.OIDC.Issuer.URL())
+	if claims.Iss != p.OIDC.Issuer.URL() {
+		return lane.SecretString{}, fmt.Errorf("keyless: token issuer %q does not match the lane-declared issuer %q", claims.Iss, p.OIDC.Issuer.URL())
 	}
 	return token, nil
 }

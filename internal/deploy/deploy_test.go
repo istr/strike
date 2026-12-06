@@ -172,7 +172,7 @@ func newRegistryDeployFixtureServing(t *testing.T, handler http.Handler) registr
 			Ref:          "localhost/test/build@sha256:abc1230000000000000000000000000000000000000000000000000000000000",
 			ConfigDigest: primitive.Digest(configHash.String()),
 		},
-		tokens: deploy.RegistryTokensForTest(t, srv.Listener.Addr().String()),
+		tokens: deploy.RegistryTokensForTest(srv.Listener.Addr().String()),
 	}
 }
 
@@ -497,7 +497,7 @@ func TestDeployerExecuteRegistryAttachesReferrers(t *testing.T) {
 		Engine:         eng,
 		LaneDigest:     "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 		Lane:           &lane.Lane{Steps: []lane.Step{{ID: "web", Outputs: []lane.FileOutput{{ID: "dist"}}}}},
-		RegistryTokens: deploy.RegistryTokensForTest(t, authority),
+		RegistryTokens: deploy.RegistryTokensForTest(authority),
 		ArtifactRefs: map[primitive.Identifier]lane.ArtifactRef{
 			"image": {Step: "build"},
 			"web":   {Step: "web", Output: &distOut},
@@ -723,7 +723,7 @@ func TestDeployerExecuteRegistryPresentsTheBearer(t *testing.T) {
 	inner := regtest.Registry(t, true)
 	var manifests atomic.Int32
 	fx := newRegistryDeployFixtureServing(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+os.Getenv("REGISTRY_ID_TOKEN") {
+		if r.Header.Get("Authorization") != "Bearer "+deploy.RegistryTestToken {
 			t.Errorf("request without the registry token: %s %s", r.Method, r.URL.Path)
 			w.Header().Set("WWW-Authenticate", `Bearer realm="https://`+r.Host+`/token",service="`+r.Host+`"`)
 			w.WriteHeader(http.StatusUnauthorized)

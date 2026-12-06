@@ -180,14 +180,15 @@ func TestRegistryDeployLive_Integration(t *testing.T) {
 	if _, statErr := os.Stat(caddyRoot); statErr != nil {
 		t.Fatalf("harness material missing (run make up in test/sigstore-local): %v", statErr)
 	}
-	t.Setenv("SIGSTORE_ID_TOKEN", testutil.MintIDToken(t, itestIssuer, testutil.HarnessBuilderClient, caddyRoot))
-	registryToken := testutil.MintIDToken(t, itestIssuer, testutil.HarnessRegistryClient, caddyRoot)
-	t.Setenv("REGISTRY_ID_TOKEN", registryToken)
+	env := map[string]string{
+		"SIGSTORE_ID_TOKEN": testutil.MintIDToken(t, itestIssuer, testutil.HarnessBuilderClient, caddyRoot),
+		"REGISTRY_ID_TOKEN": testutil.MintIDToken(t, itestIssuer, testutil.HarnessRegistryClient, caddyRoot),
+	}
 
 	repo := fmt.Sprintf("strike-itest-%d", clock.Wall().UnixNano())
 	lanePath := writeFixtureLane(t, caddyRoot, repo)
 
-	rc := newLiveRunContext(ctx, t, engine, lanePath)
+	rc := newLiveRunContext(ctx, t, engine, lanePath, env)
 
 	// ADR-035: a lane run puts no payload on the controller filesystem. Point
 	// the process temp directory at an empty directory of our own for the
@@ -226,7 +227,7 @@ func TestRegistryDeployLive_Integration(t *testing.T) {
 	if _, anonErr := remote.Head(pushed, remote.WithTransport(itestTransport(t, caddyRoot)), remote.WithContext(ctx)); anonErr == nil {
 		t.Errorf("anonymous read of %s succeeded; only repositories under %s admit anonymous reads", pushed, itestPublicPrefix)
 	}
-	auth := &authn.Bearer{Token: registryToken}
+	auth := &authn.Bearer{Token: env["REGISTRY_ID_TOKEN"]}
 
 	descs := referrerDescriptors(ctx, t, caddyRoot, repo, subject, auth)
 	assertReferrerSet(t, descs)
@@ -236,7 +237,7 @@ func TestRegistryDeployLive_Integration(t *testing.T) {
 	trustRoot, trustDoc := publishHarnessTrustRoot(ctx, t, harness, caddyRoot, auth)
 	assertTrustRootReadable(ctx, t, caddyRoot, trustRoot, trustDoc, auth)
 	anonymous := registry.SystemTransports{Roots: harnessRoots(t, caddyRoot)}
-	assertVerifies(ctx, t, lanePath, pushed, trustRoot, anonymous)
+	assertVerifies(ctx, t, lanePath, pushed, trustRoot, anonymous, env)
 	publicSubject, publicTrustRoot := copyToPublic(ctx, t, caddyRoot, repo, subject, descs, trustRoot, auth)
 	assertVerifiesAnonymously(ctx, t, lanePath, publicSubject, publicTrustRoot, anonymous)
 }
@@ -266,10 +267,11 @@ func harnessRoots(t *testing.T, caddyRoot string) *x509.CertPool {
 // Without the token it reads anonymously, the default, over TLS under the
 // harness root, and the private registry refuses it. The harness registry
 // serves every write at once, so the read does not wait.
-func assertVerifies(ctx context.Context, t *testing.T, lanePath string, subject, trustRoot name.Digest, anonymous registry.SystemTransports) {
+func assertVerifies(ctx context.Context, t *testing.T, lanePath string, subject, trustRoot name.Digest, anonymous registry.SystemTransports, env map[string]string) {
 	t.Helper()
 	source := "env://REGISTRY_ID_TOKEN"
 	opts := verifyOptions{
+		env:           lookupIn(env),
 		subjectRef:    subject.String(),
 		laneFile:      lanePath,
 		trustRootRef:  trustRoot.String(),
@@ -382,8 +384,9 @@ func writeFixtureLane(t *testing.T, caddyRoot, repo string) string {
 // newLiveRunContext assembles the same runContext cmdRun builds, using the
 // error-returning constructors directly so a setup failure is a test failure
 // instead of a process exit. Every resource is released through t.Cleanup in
-// reverse construction order.
-func newLiveRunContext(ctx context.Context, t *testing.T, engine container.Engine, lanePath string) *runContext {
+// reverse construction order. env stands in for the environment strike read
+// when it started: the lane's secrets are read from it.
+func newLiveRunContext(ctx context.Context, t *testing.T, engine container.Engine, lanePath string, env map[string]string) *runContext {
 	t.Helper()
 	fp, p, laneDigest, idx, dag, err := validateLane(lanePath)
 	if err != nil {
@@ -403,15 +406,9 @@ func newLiveRunContext(ctx context.Context, t *testing.T, engine container.Engin
 	}
 
 	laneDir := filepath.Dir(fp.String())
-	laneRoot, rootErr := os.OpenRoot(laneDir)
-	if rootErr != nil {
-		t.Fatalf("open lane root: %v", rootErr)
-	}
-	t.Cleanup(func() { testutil.CloseLog(t, laneRoot, "lane root") })
-
-	registryTokens, tokErr := deploy.ReadRegistryTokens(p, laneRoot)
-	if tokErr != nil {
-		t.Fatalf("read registry tokens: %v", tokErr)
+	secrets, registryTokens, builderToken, secErr := readSecrets(p, laneDir, lookupIn(env))
+	if secErr != nil {
+		t.Fatalf("read secrets: %v", secErr)
 	}
 
 	ca, caErr := transport.New(p.ID)
@@ -440,9 +437,10 @@ func newLiveRunContext(ctx context.Context, t *testing.T, engine container.Engin
 		dialer:         dialer,
 		reads:          registry.NewReads(dialer, p, registryTokens),
 		registryTokens: registryTokens,
+		secrets:        secrets,
+		builderToken:   builderToken,
 		runtime:        lane.NewRuntime(dag),
 		capsules:       map[primitive.Identifier]*capsule.NetworkCapsule{},
-		laneRoot:       laneRoot,
 		resolverID:     resolverID,
 		laneDir:        laneDir,
 		sourceDate:     clock.Unix(0, 0).UTC(),

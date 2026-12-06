@@ -20,6 +20,9 @@ var ErrUsage = errors.New("no command or an unknown command")
 
 // Config is what strike reads from its command line and its environment.
 type Config struct {
+	// env is the environment Parse read; Lookup serves the values a lane
+	// names from it, so nothing reads the environment a second time.
+	env map[string]string
 	// SourceDate is the time strike stamps into reproducible artifact
 	// content: SOURCE_DATE_EPOCH as clock.Reproducible bounds it, the Unix
 	// epoch when the variable is unset (ADR-015).
@@ -72,15 +75,24 @@ func Parse(args, environ []string) (Config, error) {
 	default:
 		return Config{}, ErrUsage
 	}
-	env := envMap(environ)
+	c.env = envMap(environ)
 	var err error
-	if c.Engine, err = parseEngine(env); err != nil {
+	if c.Engine, err = parseEngine(c.env); err != nil {
 		return Config{}, err
 	}
-	if c.SourceDate, err = sourceDate(env); err != nil {
+	if c.SourceDate, err = sourceDate(c.env); err != nil {
 		return Config{}, err
 	}
 	return c, nil
+}
+
+// Lookup returns the value of the variable name in the environment Parse
+// read, and whether it is set. It serves the values a lane or a flag names,
+// the sources of secrets among them, which are known only after the command
+// line is parsed (ADR-049).
+func (c Config) Lookup(name string) (string, bool) {
+	value, set := c.env[name]
+	return value, set
 }
 
 // ParseEngine reads the engine settings from environ, in the form os.Environ

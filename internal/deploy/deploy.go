@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"log"
 	"net/netip"
-	"os"
 	"slices"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
@@ -187,12 +186,12 @@ type Deployer struct {
 	Engine          container.Engine
 	DAG             *lane.DAG
 	Lane            *lane.Lane // full lane, for region output-declaration lookup (ADR-051 D9)
-	LaneRoot        *os.Root   // lane directory scope; resolves a file:// source of the oidc token (ADR-058 D4)
 	EngineID        *container.EngineIdentity
 	CA              *transport.EphemeralCA
 	Dialer          *transport.Dialer
 	Reads           registry.Transports                                                                         // where a capture image and a base SBOM are read from (ADR-029 amendment 2026-11-06)
 	RegistryTokens  map[string]lane.SecretString                                                                // registry token per deploy target authority, read at run start (ADR-058 amendment 2026-11-08)
+	BuilderToken    lane.SecretString                                                                           // the builder's identity token, read and checked before the first step (ADR-058 D4)
 	ArtifactRefs    map[primitive.Identifier]lane.ArtifactRef                                                   // deploy artifacts map: name -> image arm or region (ADR-051 D9)
 	produceBundles  func(ctx context.Context, eps lane.KeylessEndpoints, statements [][]byte) ([][]byte, error) // test seam; nil selects the real keyless chain
 	wait            func(ctx context.Context, d clock.Duration) error                                           // test seam; nil selects clock.Wait, the wait between the reads of the read-after-write
@@ -570,12 +569,8 @@ func (d *Deployer) signStatements(ctx context.Context, att *Attestation, stepID 
 	}
 	produce := d.produceBundles
 	if produce == nil {
-		token, tErr := d.builderToken()
-		if tErr != nil {
-			return nil, fmt.Errorf("step %q: %w", stepID, tErr)
-		}
 		produce = func(ctx context.Context, eps lane.KeylessEndpoints, stmts [][]byte) ([][]byte, error) {
-			return ProduceKeylessBundles(ctx, eps, d.Dialer, token, d.OIDC, stmts)
+			return ProduceKeylessBundles(ctx, eps, d.Dialer, d.BuilderToken, d.OIDC, stmts)
 		}
 	}
 	bundles, err := produce(ctx, d.Keyless.Endpoints, statements)

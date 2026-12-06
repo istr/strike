@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -28,15 +27,6 @@ const (
 func newTestRC(t *testing.T, engine *mockEngine) *runContext {
 	t.Helper()
 	dir := t.TempDir()
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := root.Close(); err != nil {
-			t.Logf("close root: %v", err)
-		}
-	})
 	ft, ftErr := front.New(context.Background())
 	if ftErr != nil {
 		t.Fatalf("front.New: %v", ftErr)
@@ -55,7 +45,6 @@ func newTestRC(t *testing.T, engine *mockEngine) *runContext {
 		engine:    engine,
 		front:     ft,
 		runtime:   lane.NewRuntime(&lane.DAG{}),
-		laneRoot:  root,
 		laneDir:   dir,
 	}
 }

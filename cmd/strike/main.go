@@ -67,7 +67,7 @@ func main() {
 
 	switch cfg.Command {
 	case "verify":
-		cmdVerify(cfg.VerifyArgs)
+		cmdVerify(cfg.VerifyArgs, cfg.Lookup)
 	case "validate":
 		cmdValidate(cfg.LaneFile)
 	case "dag":
@@ -75,7 +75,7 @@ func main() {
 	case "run":
 		ctx := context.Background()
 		engine := initEngine(ctx, cfg.Engine)
-		if runErr := cmdRun(ctx, cfg.LaneFile, engine, cfg.SourceDate); runErr != nil {
+		if runErr := cmdRun(ctx, cfg.LaneFile, engine, cfg.SourceDate, cfg.Lookup); runErr != nil {
 			log.Fatalf("error: %v", runErr)
 		}
 	}
@@ -191,25 +191,23 @@ func cmdDAG(path string) {
 // including a failed run. The caller turns the error into the exit code.
 // sourceDate is the source date strike parsed when it started; a malformed
 // SOURCE_DATE_EPOCH has failed strike before the lane is read (ADR-059 D7),
-// and the deploy stamps the value it is handed.
-func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDate clock.Time) error {
+// and the deploy stamps the value it is handed. env looks up the environment
+// strike read when it started: every secret the lane declares is read
+// through it once, after the lane is read and before anything else, and the
+// tokens a deploy presents are checked there (ADR-049, ADR-058 D4).
+func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDate clock.Time, env func(string) (string, bool)) error {
 	fp, p, laneDigest, idx, dag, err := validateLane(path)
 	if err != nil {
 		return err
 	}
 
-	dialer, resolverID, err := initDialer(ctx, p)
+	laneDir := filepath.Dir(fp.String())
+	secrets, registryTokens, builderToken, err := readSecrets(p, laneDir, env)
 	if err != nil {
 		return err
 	}
-	laneDir := filepath.Dir(fp.String())
-	laneRoot, err := os.OpenRoot(laneDir)
-	if err != nil {
-		return fmt.Errorf("open lane root: %w", err)
-	}
-	defer closer.Warn(laneRoot, "lane root")
 
-	registryTokens, err := deploy.ReadRegistryTokens(p, laneRoot)
+	dialer, resolverID, err := initDialer(ctx, p)
 	if err != nil {
 		return err
 	}
@@ -242,10 +240,11 @@ func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDat
 		registryTokens: registryTokens,
 		runtime:        lane.NewRuntime(dag),
 		capsules:       map[primitive.Identifier]*capsule.NetworkCapsule{},
-		laneRoot:       laneRoot,
 		resolverID:     resolverID,
 		laneDir:        laneDir,
 		sourceDate:     sourceDate,
+		secrets:        secrets,
+		builderToken:   builderToken,
 	}
 
 	if capsErr := rc.buildCapsules(ctx); capsErr != nil {
@@ -286,6 +285,33 @@ func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDat
 	log.Printf("STATE  %s", sanitizeForLog(string(stateJSON)))
 
 	return runErr
+}
+
+// readSecrets reads every secret the lane declares, once, through env and
+// through the lane directory for a file:// source, and checks the tokens a
+// deploy presents: the registry token of each deploy target and the
+// builder's identity token (ADR-049, ADR-058 D4). It returns the secrets, the
+// registry tokens keyed by target authority, and the builder token. The lane
+// directory is open only while the secrets are read.
+func readSecrets(p *lane.Lane, laneDir string, env func(string) (string, bool)) (map[primitive.Identifier]lane.SecretString, map[string]lane.SecretString, lane.SecretString, error) {
+	laneRoot, err := os.OpenRoot(laneDir)
+	if err != nil {
+		return nil, nil, lane.SecretString{}, fmt.Errorf("open lane root: %w", err)
+	}
+	defer closer.Warn(laneRoot, "lane root")
+	secrets, err := lane.ReadSecrets(p.Secrets, env, laneRoot)
+	if err != nil {
+		return nil, nil, lane.SecretString{}, err
+	}
+	registryTokens, err := deploy.ReadRegistryTokens(p, secrets)
+	if err != nil {
+		return nil, nil, lane.SecretString{}, err
+	}
+	builderToken, err := deploy.ReadBuilderToken(p, secrets)
+	if err != nil {
+		return nil, nil, lane.SecretString{}, err
+	}
+	return secrets, registryTokens, builderToken, nil
 }
 
 // initDialer builds the lane's dialer and runs the pre-flight resolver
