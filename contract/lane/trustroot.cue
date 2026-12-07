@@ -32,7 +32,9 @@ import "github.com/istr/strike/contract/primitive"
 // message, so both project from this definition. Both validity bounds are
 // carried: the replica is closed, so omitting the upper bound would reject a
 // legitimate trusted root on the inline path. As in the upstream TimeRange, a
-// validity window has a start and may have no end.
+// validity window has a start and may have no end. The window is nillable in
+// Go: the inline replica is marshaled again for the trust-root parser, and an
+// absent window must stay absent there, not become one with an empty start.
 #TransparencyLogReplica: {
 	@go(TransparencyLogReplica)
 	baseUrl?:       string & !="" @go(BaseURL)
@@ -40,7 +42,7 @@ import "github.com/istr/strike/contract/primitive"
 	publicKey: {
 		rawBytes:    primitive.#Base64 @go(RawBytes)
 		keyDetails?: string & !=""     @go(KeyDetails)
-		validFor?: {start: string & !="" @go(Start), end?: string & !="" @go(End)} @go(ValidFor)
+		validFor?: {start: string & !="" @go(Start), end?: string & !="" @go(End)} @go(ValidFor,optional=nillable)
 	} @go(PublicKey)
 	logId: {keyId: primitive.#Base64 @go(KeyID)}
 }
@@ -49,5 +51,5 @@ import "github.com/istr/strike/contract/primitive"
 	@go(CertAuthorityReplica)
 	uri?: string & !="" @go(URI)
 	certChain: {certificates: [{rawBytes: primitive.#Base64 @go(RawBytes)}, ...{rawBytes: primitive.#Base64 @go(RawBytes)}] @go(Certificates)} @go(CertChain)
-	validFor?: {start: string & !="" @go(Start), end?: string & !="" @go(End)} @go(ValidFor)
+	validFor?: {start: string & !="" @go(Start), end?: string & !="" @go(End)} @go(ValidFor,optional=nillable)
 }

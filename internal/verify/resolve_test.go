@@ -75,17 +75,36 @@ func TestResolveOverride(t *testing.T) {
 	}
 }
 
+// TestResolveInlineRoundTrip resolves the golden trust root as an inline
+// replica, as written and with each validity window left out: the schema makes
+// every window optional, so a replica without one is marshaled again for the
+// parser with the window absent.
 func TestResolveInlineRoundTrip(t *testing.T) {
-	var replica lane.TrustedRootReplica
-	if err := json.Unmarshal(readTrustRootGolden(t), &replica); err != nil {
-		t.Fatalf("unmarshal golden into replica: %v", err)
+	tests := []struct {
+		drop func(*lane.TrustedRootReplica)
+		name string
+	}{
+		{name: "as written", drop: func(*lane.TrustedRootReplica) {}},
+		{name: "no tlog key window", drop: func(r *lane.TrustedRootReplica) { r.Tlogs[0].PublicKey.ValidFor = nil }},
+		{name: "no ctlog key window", drop: func(r *lane.TrustedRootReplica) { r.Ctlogs[0].PublicKey.ValidFor = nil }},
+		{name: "no certificate authority window", drop: func(r *lane.TrustedRootReplica) { r.CertificateAuthorities[0].ValidFor = nil }},
+		{name: "no timestamp authority window", drop: func(r *lane.TrustedRootReplica) { r.TimestampAuthorities[0].ValidFor = nil }},
 	}
-	tm, err := verify.ResolveTrustedMaterial(context.Background(), "", lane.Keyless{TrustRoot: &replica}, registry.SystemTransports{})
-	if err != nil {
-		t.Fatalf("inline round-trip: %v", err)
-	}
-	if tm == nil {
-		t.Fatal("trusted material is nil")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var replica lane.TrustedRootReplica
+			if err := json.Unmarshal(readTrustRootGolden(t), &replica); err != nil {
+				t.Fatalf("unmarshal golden into replica: %v", err)
+			}
+			tt.drop(&replica)
+			tm, err := verify.ResolveTrustedMaterial(context.Background(), "", lane.Keyless{TrustRoot: &replica}, registry.SystemTransports{})
+			if err != nil {
+				t.Fatalf("inline round-trip: %v", err)
+			}
+			if tm == nil {
+				t.Fatal("trusted material is nil")
+			}
+		})
 	}
 }
 
