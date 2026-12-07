@@ -553,3 +553,29 @@ From this date:
   part of the environment as a parameter, and strike adds nothing to its
   environment, a secret included. `t.Setenv` in a test is not matched: it
   restores the variable when the test ends.
+
+## Amendment 2026-12-07 -- (1): the flags and the subject of verify are parsed with the command line
+
+The amendment of 2026-12-05 moved every read of the command line to the
+start of strike and left the flags of `verify` to an amendment of their
+own: until this date `verify` parsed them after strike had started, and a
+flag given an empty value was the same input as an absent flag. From this
+date:
+
+- `internal/config` parses the flags and the subject of `verify` with the
+  rest of the command line, and `cmd/strike` hands the result to the
+  verification. The flags precede the subject, and exactly one subject
+  follows them.
+- A flag that is set but empty is an error that names it, found by
+  visiting the flags the command line set, and so is an empty subject. A
+  flag error is an error of the command line like any other, and strike
+  exits 1.
+- `--no-engine-trust` has one form, the bare flag. Every value is refused
+  but `true`, which the flag parser hands over for the bare form as well
+  and cannot tell from it.
+- `-h` and `-help` are a usage error: strike prints its usage and exits 1,
+  as for a command it does not know.
+- A value with a parser of its own keeps it: the verification parses
+  `--identity`, `--issuer`, the sources `--registry-token` and
+  `--registry-ca` name, the lane `--lane` names and the subject reference,
+  and it refuses flags that select no mode or two.
