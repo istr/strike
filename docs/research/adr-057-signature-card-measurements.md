@@ -227,3 +227,60 @@ keyUsage of the leaf were not read in this session.
   https://github.com/OpenSC/OpenSC/issues/3932
 - D-Trust card activation page (reader firmware minimum):
   https://www.d-trust.net/de/inbetriebnahme-karten
+
+## Addendum 2026-12-07: the OpenSSH agent
+
+Measured after the record above, on reader A at firmware 2.0.50 with
+OpenSC 0.27.1, the card inserted, and the OpenSSH `ssh-agent` installed on
+the workstation, started in the foreground with debug output:
+
+```sh
+ssh-agent -d -a <socket>
+SSH_AUTH_SOCK=<socket> ssh-add -s /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so
+```
+
+- `ssh-add` asked "Enter passphrase for PKCS#11"; the answer was empty, so
+  that the reader's pad would take the PIN.
+- OpenSC established PACE with the cached CAN and returned the token
+  information of both slots, flags `0x50c`, which include
+  `CKF_PROTECTED_AUTHENTICATION_PATH`.
+- The agent's PKCS#11 helper logged "pin required" once per slot, opened
+  no session, called no `C_Login`, and ended with "provider ... returned no
+  keys". `ssh-add` reported "agent refused operation".
+- Reader A showed no PIN prompt.
+
+The OpenSSH source explains this (read at tag `V_10_0_P1` and at master
+commit `0b7ebf7` of 2026-12-06; the two agree):
+
+- `ssh-agent.c` and `ssh-pkcs11-helper.c` call `pkcs11_init(0)`: the agent
+  side of PKCS#11 is never interactive.
+- `pkcs11_open_session` returns "pin required" before `C_OpenSession` when
+  the token requires a login and the PIN is empty.
+- `pkcs11_login_slot` defers the PIN to the reader keypad only when
+  interactive; otherwise it fails with "need pin entry on reader keypad".
+- For a key with `CKA_ALWAYS_AUTHENTICATE`, the signing path calls
+  `pkcs11_login` with `CKU_CONTEXT_SPECIFIC` before each signature, which
+  ends in `pkcs11_login_slot` and fails the same way.
+
+So the OpenSSH agent cannot take the PIN from the reader's pad. Red Hat
+Bugzilla 1609055 (https://bugzilla.redhat.com/show_bug.cgi?id=1609055)
+names the same limit: the agent protocol has no message to ask the client
+for a PIN; the bug is closed WONTFIX. A PIN typed into `ssh-add` would pass
+through software, and by the source above the context-specific login
+before each signature would still fail (read, not measured).
+
+Two OpenSC details from its 0.27.1 source:
+
+- With `pin_cache_ignore_user_consent = true`, OpenSC reports
+  `CKA_ALWAYS_AUTHENTICATE` as false. That would remove the
+  context-specific login, not the "pin required" refusal.
+- OpenSC uses the reader's pad only for an empty PIN. A PIN given to
+  `ssh-add`, a placeholder included, is sent to the card as the PIN, and a
+  wrong one costs a try.
+
+This rules out OpenSSH's agent implementation, not the SSH agent protocol:
+an agent that speaks the protocol and logs in through PKCS#11 with an
+empty PIN, so that the reader's pad takes it, is not excluded by these
+findings. This answers the open question on the OpenSSH agent above. The
+OpenSC gap on raw `CKM_ECDSA` matters only for a signer that hashes the
+data itself.
