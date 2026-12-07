@@ -2,7 +2,6 @@ package config_test
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
@@ -11,17 +10,16 @@ import (
 )
 
 // TestParseCommandLine pins the command line: a command and at most one lane
-// file for run, validate and dag, lane.yaml without one; every argument after
-// verify for its flag set; no command or an unknown one is a usage error, and
-// an empty lane file argument is an error.
+// file for run, validate and dag, lane.yaml without one; no command or an
+// unknown one is a usage error, and an empty lane file argument is an error.
+// TestParseVerify pins the arguments of verify.
 func TestParseCommandLine(t *testing.T) {
 	tests := []struct {
-		name       string
-		wantErr    string
-		wantFile   string
-		args       []string
-		wantVerify []string
-		wantUsage  bool
+		name      string
+		wantErr   string
+		wantFile  string
+		args      []string
+		wantUsage bool
 	}{
 		{name: "no command", args: nil, wantUsage: true},
 		{name: "unknown command", args: []string{"build"}, wantUsage: true},
@@ -29,7 +27,6 @@ func TestParseCommandLine(t *testing.T) {
 		{name: "validate with a lane file", args: []string{"validate", "ci/lane.yaml"}, wantFile: "ci/lane.yaml"},
 		{name: "dag with an empty lane file", args: []string{"dag", ""}, wantErr: "the lane file argument is empty"},
 		{name: "run with two lane files", args: []string{"run", "a.yaml", "b.yaml"}, wantErr: "run takes one lane file argument, not 2"},
-		{name: "verify", args: []string{"verify", "--lane", "lane.yaml", "image@sha256:00"}, wantVerify: []string{"--lane", "lane.yaml", "image@sha256:00"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -48,9 +45,91 @@ func TestParseCommandLine(t *testing.T) {
 			case err != nil:
 				t.Fatalf("Parse(%q): %v", tt.args, err)
 			}
-			if got.Command != tt.args[0] || got.LaneFile != tt.wantFile || !slices.Equal(got.VerifyArgs, tt.wantVerify) {
-				t.Errorf("Parse(%q) = command %q, lane file %q, verify args %q; want %q, %q, %q",
-					tt.args, got.Command, got.LaneFile, got.VerifyArgs, tt.args[0], tt.wantFile, tt.wantVerify)
+			if got.Command != tt.args[0] || got.LaneFile != tt.wantFile {
+				t.Errorf("Parse(%q) = command %q, lane file %q; want %q, %q",
+					tt.args, got.Command, got.LaneFile, tt.args[0], tt.wantFile)
+			}
+		})
+	}
+}
+
+// TestParseVerify pins the arguments of verify: its flags, then exactly one
+// subject. A flag that is set but empty and an empty subject are errors that
+// name them, the first empty flag in name order is the one named, an error
+// of the flag set is returned as it is, and -h and -help are a usage error.
+// --no-engine-trust is written bare; the flag set hands --no-engine-trust=true
+// over as the bare form, and every other value is refused.
+func TestParseVerify(t *testing.T) {
+	subject := "registry.example.com/app@sha256:" + strings.Repeat("0", 64)
+	root := "registry.example.com/root@sha256:" + strings.Repeat("1", 64)
+	source := "env://STRIKE_TEST_REGISTRY_TOKEN"
+	tests := []struct {
+		name      string
+		wantErr   string
+		args      []string
+		want      config.Verify
+		wantUsage bool
+	}{
+		{name: "subject only", args: []string{subject}, want: config.Verify{SubjectRef: subject}},
+		{
+			name: "every flag",
+			args: []string{
+				"--identity", "https://ci.example.com/build",
+				"--issuer", "https://issuer.example.com",
+				"--trust-root-ref", root,
+				"--lane", "ci/lane.yaml",
+				"--registry-token", source,
+				"--deploy-step", "deploy",
+				"--registry-ca", "file://root.pem",
+				"--no-engine-trust",
+				subject,
+			},
+			want: config.Verify{
+				SubjectRef:    subject,
+				Identity:      "https://ci.example.com/build",
+				Issuer:        "https://issuer.example.com",
+				TrustRootRef:  root,
+				LaneFile:      "ci/lane.yaml",
+				RegistryToken: source,
+				DeployStep:    "deploy",
+				RegistryCA:    "file://root.pem",
+				NoEngineTrust: true,
+			},
+		},
+		{name: "bare flag written true", args: []string{"--no-engine-trust=true", subject}, want: config.Verify{SubjectRef: subject, NoEngineTrust: true}},
+		{name: "bare flag written false", args: []string{"--no-engine-trust=false", subject}, wantErr: `invalid boolean value "false" for -no-engine-trust: the flag is written bare, without a value`},
+		{name: "bare flag written 1", args: []string{"--no-engine-trust=1", subject}, wantErr: `invalid boolean value "1" for -no-engine-trust: the flag is written bare, without a value`},
+		{name: "empty flag", args: []string{"--lane", "", subject}, wantErr: "--lane is set but empty"},
+		{name: "empty flag after an equals sign", args: []string{"--registry-token=", subject}, wantErr: "--registry-token is set but empty"},
+		{name: "first empty flag in name order", args: []string{"--trust-root-ref=", "--deploy-step=", subject}, wantErr: "--deploy-step is set but empty"},
+		{name: "unknown flag", args: []string{"--trust-root", root, subject}, wantErr: "flag provided but not defined: -trust-root"},
+		{name: "flag without a value", args: []string{"--lane"}, wantErr: "flag needs an argument: -lane"},
+		{name: "no subject", args: nil, wantErr: "verify takes one subject argument, not 0"},
+		{name: "two subjects", args: []string{subject, subject}, wantErr: "verify takes one subject argument, not 2"},
+		{name: "flag after the subject", args: []string{subject, "--no-engine-trust"}, wantErr: "verify takes one subject argument, not 2"},
+		{name: "empty subject", args: []string{""}, wantErr: "the subject argument is empty"},
+		{name: "help", args: []string{"-h"}, wantUsage: true},
+		{name: "long help before a subject", args: []string{"--help", subject}, wantUsage: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := config.Parse(append([]string{"verify"}, tt.args...), nil)
+			switch {
+			case tt.wantUsage:
+				if !errors.Is(err, config.ErrUsage) {
+					t.Fatalf("Parse(verify %q) error = %v, want ErrUsage", tt.args, err)
+				}
+				return
+			case tt.wantErr != "":
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("Parse(verify %q) error = %v, want %q", tt.args, err, tt.wantErr)
+				}
+				return
+			case err != nil:
+				t.Fatalf("Parse(verify %q): %v", tt.args, err)
+			}
+			if got.Verify != tt.want {
+				t.Errorf("Parse(verify %q).Verify = %+v, want %+v", tt.args, got.Verify, tt.want)
 			}
 		})
 	}
@@ -171,7 +250,7 @@ func TestParseSourceDate(t *testing.T) {
 // variable with its value, a set but empty one as set, and an unset one as
 // unset.
 func TestLookup(t *testing.T) {
-	cfg, err := config.Parse([]string{"verify"}, []string{"STRIKE_TEST_TOKEN=abc", "STRIKE_TEST_EMPTY="})
+	cfg, err := config.Parse([]string{"validate"}, []string{"STRIKE_TEST_TOKEN=abc", "STRIKE_TEST_EMPTY="})
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}

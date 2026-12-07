@@ -7,16 +7,15 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log"
-	"os"
 	"strings"
 
 	"github.com/google/go-containerregistry/pkg/name"
 
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/deploy"
 	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/lane"
@@ -25,49 +24,6 @@ import (
 	"github.com/istr/strike/internal/registry"
 	"github.com/istr/strike/internal/verify"
 )
-
-// verifyOptions are the parsed inputs for one verification.
-type verifyOptions struct {
-	// env looks up the environment strike read when it started; a
-	// --registry-token env:// source is read through it.
-	env           func(string) (string, bool)
-	subjectRef    string
-	identity      string
-	issuer        string
-	trustRootRef  string // --trust-root-ref override (digest-pinned OCI image); "" if none
-	laneFile      string // --lane (UC2); "" selects UC1
-	registryToken string // --registry-token source, env://NAME or file://path; "" reads anonymously
-	deployStep    string // --deploy-step (UC2): the registry deploy the token is for
-	registryCA    string // --registry-ca (UC1): file://path of the target's root CA certificate
-	noEngineTrust bool   // --no-engine-trust: degrade the engine-dependent layer to informational
-}
-
-// cmdVerify parses the verify flags and runs the verification, exiting non-zero
-// on any failure. Verified statements go to stdout; sentinels and diagnostics
-// go to stderr (via log).
-func cmdVerify(args []string, env func(string) (string, bool)) {
-	fs := flag.NewFlagSet("verify", flag.ExitOnError)
-	opts := verifyOptions{env: env}
-	fs.StringVar(&opts.identity, "identity", "", "expected signer identity (UC1)")
-	fs.StringVar(&opts.issuer, "issuer", "", "expected OIDC issuer (UC1)")
-	fs.StringVar(&opts.trustRootRef, "trust-root-ref", "", "digest-pinned OCI image whose sole layer is a trusted_root.json (override)")
-	fs.StringVar(&opts.laneFile, "lane", "", "lane file as verification policy (UC2)")
-	fs.BoolVar(&opts.noEngineTrust, "no-engine-trust", false, "do not gate on the engine-dependent layer (treat it as informational)")
-	fs.StringVar(&opts.registryToken, "registry-token", "", "source of a registry token, env://NAME or file://path; without it every read is anonymous")
-	fs.StringVar(&opts.deployStep, "deploy-step", "", "registry deploy of the lane the registry token is for (UC2; optional when the lane has one)")
-	fs.StringVar(&opts.registryCA, "registry-ca", "", "file://path of the root CA certificate (PEM) the subject's registry presents (UC1, with --registry-token)")
-	if err := fs.Parse(args); err != nil {
-		os.Exit(2)
-	}
-	rest := fs.Args()
-	if len(rest) != 1 {
-		log.Fatal("usage: strike verify [--lane file | --identity id --issuer iss] [--trust-root-ref root-image@digest] [--registry-token env://NAME|file://path [--deploy-step id | --registry-ca file://root.pem]] <image@digest>")
-	}
-	opts.subjectRef = rest[0]
-	if err := runVerify(context.Background(), fatalWriter{os.Stdout}, opts, registry.SystemTransports{}, clock.Wait); err != nil {
-		log.Fatalf("error: %v", err)
-	}
-}
 
 // verifyPolicy is the resolved verification policy: the keyless config and the
 // expected signer identity/issuer, plus the policy lane's digest in UC2 (""
@@ -87,9 +43,9 @@ type verifyPolicy struct {
 // lane digest the sealed predicate must match). Combining --identity/--issuer
 // with --lane is rejected -- the lane is the single source -- as is supplying
 // neither mode. Split from runVerify to keep each focused.
-func resolveVerifyPolicy(opts verifyOptions) (verifyPolicy, error) {
-	uc1 := opts.identity != "" || opts.issuer != ""
-	uc2 := opts.laneFile != ""
+func resolveVerifyPolicy(opts config.Verify) (verifyPolicy, error) {
+	uc1 := opts.Identity != "" || opts.Issuer != ""
+	uc2 := opts.LaneFile != ""
 	switch {
 	case uc1 && uc2:
 		return verifyPolicy{}, fmt.Errorf("--identity/--issuer cannot be combined with --lane; the lane is the source")
@@ -97,20 +53,20 @@ func resolveVerifyPolicy(opts verifyOptions) (verifyPolicy, error) {
 		return verifyPolicy{}, fmt.Errorf("provide --lane (UC2), or --identity and --issuer (UC1)")
 	}
 	if uc2 {
-		_, p, dg, _, _, err := validateLane(opts.laneFile)
+		_, p, dg, _, _, err := validateLane(opts.LaneFile)
 		if err != nil {
 			return verifyPolicy{}, err
 		}
 		return verifyPolicy{keyless: p.Keyless, extensions: &p.OIDC.Extensions, policyLane: p, identity: p.OIDC.Identity, issuer: p.OIDC.Issuer, laneDigest: dg}, nil
 	}
-	if opts.identity == "" || opts.issuer == "" {
+	if opts.Identity == "" || opts.Issuer == "" {
 		return verifyPolicy{}, fmt.Errorf("UC1 requires both --identity and --issuer")
 	}
-	identity := primitive.StringOrURI(opts.identity)
+	identity := primitive.StringOrURI(opts.Identity)
 	if err := identity.Validate(); err != nil {
 		return verifyPolicy{}, fmt.Errorf("--identity: %w", err)
 	}
-	issuer, err := endpoint.ParseURL(opts.issuer)
+	issuer, err := endpoint.ParseURL(opts.Issuer)
 	if err != nil {
 		return verifyPolicy{}, fmt.Errorf("--issuer: %w", err)
 	}
@@ -125,15 +81,16 @@ func resolveVerifyPolicy(opts verifyOptions) (verifyPolicy, error) {
 // presented to the target authority only, whose chain is verified against
 // the target's anchor (registryTarget); the subject must live there. Every
 // other registry, a trust root elsewhere included, is still read through
-// anonymous.
-func verifyTransports(opts verifyOptions, p *lane.Lane, anonymous registry.SystemTransports) (registry.Transports, error) {
-	if opts.registryToken == "" {
-		if opts.deployStep != "" || opts.registryCA != "" {
+// anonymous. env looks up the environment strike read when it started; an
+// env:// source of the token is read through it.
+func verifyTransports(opts config.Verify, env func(string) (string, bool), p *lane.Lane, anonymous registry.SystemTransports) (registry.Transports, error) {
+	if opts.RegistryToken == "" {
+		if opts.DeployStep != "" || opts.RegistryCA != "" {
 			return nil, errors.New("--deploy-step and --registry-ca say where a registry token is presented and need --registry-token; without it verify reads anonymously, which is the expected default")
 		}
 		return anonymous, nil
 	}
-	subject, err := name.NewDigest(opts.subjectRef)
+	subject, err := name.NewDigest(opts.SubjectRef)
 	if err != nil {
 		return nil, fmt.Errorf("subject must be digest-pinned: %w", err)
 	}
@@ -148,8 +105,8 @@ func verifyTransports(opts verifyOptions, p *lane.Lane, anonymous registry.Syste
 	// The flag is a source, env://NAME or file://path, never the token itself,
 	// read as a lane's secret source is; a file is read through
 	// lane.FilePath, the path check --lane is read through.
-	source := lane.SecretSource(opts.registryToken)
-	token, err := lane.ReadSecret(source, opts.env, readFlagFile)
+	source := lane.SecretSource(opts.RegistryToken)
+	token, err := lane.ReadSecret(source, env, readFlagFile)
 	if err != nil {
 		return nil, fmt.Errorf("--registry-token: %w", err)
 	}
@@ -169,12 +126,12 @@ func verifyTransports(opts verifyOptions, p *lane.Lane, anonymous registry.Syste
 // which may be omitted when the lane has exactly one. In UC1, which has no
 // lane, they come from the subject's registry, onSubject, and the root CA
 // --registry-ca names, with no audience to check.
-func registryTarget(opts verifyOptions, p *lane.Lane, onSubject string) (string, endpoint.Certificate, string, error) {
+func registryTarget(opts config.Verify, p *lane.Lane, onSubject string) (string, endpoint.Certificate, string, error) {
 	if p != nil {
-		if opts.registryCA != "" {
+		if opts.RegistryCA != "" {
 			return "", endpoint.Certificate{}, "", errors.New("--registry-ca is refused with --lane: the anchor is the deploy target's")
 		}
-		step := primitive.Identifier(opts.deployStep)
+		step := primitive.Identifier(opts.DeployStep)
 		target, err := selectDeployTarget(p, step)
 		if err != nil {
 			return "", endpoint.Certificate{}, "", err
@@ -182,13 +139,13 @@ func registryTarget(opts verifyOptions, p *lane.Lane, onSubject string) (string,
 		authority := string(target.Address.Authority())
 		return authority, target.Trust, p.OIDC.Audience, nil
 	}
-	if opts.deployStep != "" {
+	if opts.DeployStep != "" {
 		return "", endpoint.Certificate{}, "", errors.New("--deploy-step selects a registry deploy of the lane and needs --lane")
 	}
-	if opts.registryCA == "" {
+	if opts.RegistryCA == "" {
 		return "", endpoint.Certificate{}, "", errors.New("--registry-token without --lane needs --registry-ca, the root CA the subject's registry presents")
 	}
-	anchor, err := readRootCA(opts.registryCA)
+	anchor, err := readRootCA(opts.RegistryCA)
 	if err != nil {
 		return "", endpoint.Certificate{}, "", fmt.Errorf("--registry-ca: %w", err)
 	}
@@ -359,26 +316,27 @@ func validateSealed(statement []byte, laneDigest primitive.Digest) error {
 // engine-dependent-layer failure or absence is a hard fail unless
 // --no-engine-trust degrades it to informational; the informational layer
 // never gates. Every read goes through verifyTransports: through anonymous
-// unless a registry token is given. cmdVerify hands the zero
+// unless a registry token is given, whose env:// source is read through env,
+// the environment strike read when it started. main hands the zero
 // SystemTransports, the system roots; a test hands roots of its own. The
 // read waits, through wait, for a layer whose absence would fail the verdict
 // and never for one whose absence would not (ADR-051 amendment 2026-11-08).
 // Verified statements are written to out.
-func runVerify(ctx context.Context, out io.Writer, opts verifyOptions, anonymous registry.SystemTransports, wait func(context.Context, clock.Duration) error) error {
+func runVerify(ctx context.Context, out io.Writer, opts config.Verify, env func(string) (string, bool), anonymous registry.SystemTransports, wait func(context.Context, clock.Duration) error) error {
 	pol, err := resolveVerifyPolicy(opts)
 	if err != nil {
 		return err
 	}
-	src, err := verifyTransports(opts, pol.policyLane, anonymous)
+	src, err := verifyTransports(opts, env, pol.policyLane, anonymous)
 	if err != nil {
 		return err
 	}
-	ref := primitive.ImageRef(opts.trustRootRef)
+	ref := primitive.ImageRef(opts.TrustRootRef)
 	tm, err := verify.ResolveTrustedMaterial(ctx, ref, pol.keyless, src)
 	if err != nil {
 		return err
 	}
-	d, err := name.NewDigest(opts.subjectRef)
+	d, err := name.NewDigest(opts.SubjectRef)
 	if err != nil {
 		return fmt.Errorf("subject must be digest-pinned: %w", err)
 	}
@@ -390,15 +348,15 @@ func runVerify(ctx context.Context, out io.Writer, opts verifyOptions, anonymous
 	wantHex := subjectDigest.Hex()
 
 	required := []record.TrustLayer{record.TrustLayerSealed}
-	if !opts.noEngineTrust {
+	if !opts.NoEngineTrust {
 		required = append(required, record.TrustLayerEngineDependent)
 	}
-	bundles, err := registry.FetchStatementBundles(ctx, opts.subjectRef, src, required, wait)
+	bundles, err := registry.FetchStatementBundles(ctx, opts.SubjectRef, src, required, wait)
 	if err != nil {
 		return err
 	}
 	if len(bundles) == 0 {
-		return fmt.Errorf("no attestation bundles attached to %s", opts.subjectRef)
+		return fmt.Errorf("no attestation bundles attached to %s", opts.SubjectRef)
 	}
 
 	v := verify.New(tm, pol.identity, pol.issuer, pol.extensions)
@@ -406,7 +364,7 @@ func runVerify(ctx context.Context, out io.Writer, opts verifyOptions, anonymous
 	var sealedFail, engineDependentFail bool
 	for _, b := range bundles {
 		seen[b.Statement] = true
-		gate := classifyLayer(b.Statement, opts.noEngineTrust)
+		gate := classifyLayer(b.Statement, opts.NoEngineTrust)
 		if berr := verifyBundle(v, b, wantHex, pol.laneDigest, out); berr != nil {
 			switch gate {
 			case gateSealed:
@@ -422,7 +380,7 @@ func runVerify(ctx context.Context, out io.Writer, opts verifyOptions, anonymous
 		}
 		log.Printf("OK    %s", b.Statement)
 	}
-	checkPresence(seen, opts.noEngineTrust, &sealedFail, &engineDependentFail)
+	checkPresence(seen, opts.NoEngineTrust, &sealedFail, &engineDependentFail)
 	if sealedFail {
 		return fmt.Errorf("verification failed: a sealed-layer check did not pass")
 	}

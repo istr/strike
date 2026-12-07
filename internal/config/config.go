@@ -7,7 +7,9 @@ package config
 
 import (
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
@@ -15,8 +17,9 @@ import (
 )
 
 // ErrUsage is the error of a command line that names no command or an
-// unknown one; the caller prints the usage.
-var ErrUsage = errors.New("no command or an unknown command")
+// unknown one, or that asks verify for help with -h or -help; the caller
+// prints the usage.
+var ErrUsage = errors.New("no command, an unknown command, or a request for help")
 
 // Config is what strike reads from its command line and its environment.
 type Config struct {
@@ -34,8 +37,9 @@ type Config struct {
 	LaneFile string
 	// Engine holds the settings strike reaches the container engine with.
 	Engine Engine
-	// VerifyArgs are the arguments after verify, which its flag set parses.
-	VerifyArgs []string
+	// Verify holds the subject and the flags of verify. It is unset for run,
+	// validate and dag.
+	Verify Verify
 }
 
 // Engine holds the settings strike reaches the container engine with. A
@@ -49,6 +53,20 @@ type Engine struct {
 	Audit      bool   // STRIKE_AUDIT=1: every engine request and response is logged (ADR-014)
 }
 
+// Verify holds the subject and the flags of verify. A string field is unset
+// when its flag is.
+type Verify struct {
+	SubjectRef    string // the subject, image@digest: the one argument after the flags
+	Identity      string // --identity (UC1): the expected signer identity
+	Issuer        string // --issuer (UC1): the expected OIDC issuer
+	TrustRootRef  string // --trust-root-ref: a digest-pinned OCI image whose sole layer is a trusted_root.json
+	LaneFile      string // --lane (UC2): the lane file the verification takes as its policy; unset selects UC1
+	RegistryToken string // --registry-token: the source of a registry token, env://NAME or file://path; unset reads anonymously
+	DeployStep    string // --deploy-step (UC2): the registry deploy the registry token is for
+	RegistryCA    string // --registry-ca (UC1): file://path of the root CA certificate the subject's registry presents
+	NoEngineTrust bool   // --no-engine-trust: the engine-dependent layer does not gate
+}
+
 // Parse reads the command line args, without the program name, and the
 // environment environ, in the form os.Environ returns. strike calls it once,
 // when it starts.
@@ -57,9 +75,12 @@ func Parse(args, environ []string) (Config, error) {
 		return Config{}, ErrUsage
 	}
 	c := Config{Command: args[0]}
+	var err error
 	switch rest := args[1:]; c.Command {
 	case "verify":
-		c.VerifyArgs = rest
+		if c.Verify, err = parseVerify(rest); err != nil {
+			return Config{}, err
+		}
 	case "run", "validate", "dag":
 		switch len(rest) {
 		case 0:
@@ -76,7 +97,6 @@ func Parse(args, environ []string) (Config, error) {
 		return Config{}, ErrUsage
 	}
 	c.env = envMap(environ)
-	var err error
 	if c.Engine, err = parseEngine(c.env); err != nil {
 		return Config{}, err
 	}
@@ -84,6 +104,70 @@ func Parse(args, environ []string) (Config, error) {
 		return Config{}, err
 	}
 	return c, nil
+}
+
+// parseVerify reads the arguments after verify: its flags, then the subject,
+// image@digest, the one argument after them. A flag that is set but empty is
+// an error that names it, found by visiting the flags the arguments set, and
+// so is an empty subject; -h and -help ask for the usage. The flag set prints
+// nothing: the caller prints the error or the usage.
+func parseVerify(args []string) (Verify, error) {
+	var v Verify
+	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&v.Identity, "identity", "", "")
+	fs.StringVar(&v.Issuer, "issuer", "", "")
+	fs.StringVar(&v.TrustRootRef, "trust-root-ref", "", "")
+	fs.StringVar(&v.LaneFile, "lane", "", "")
+	fs.StringVar(&v.RegistryToken, "registry-token", "", "")
+	fs.StringVar(&v.DeployStep, "deploy-step", "", "")
+	fs.StringVar(&v.RegistryCA, "registry-ca", "", "")
+	fs.Var((*bareFlag)(&v.NoEngineTrust), "no-engine-trust", "")
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return Verify{}, ErrUsage
+	}
+	if err != nil {
+		return Verify{}, err
+	}
+	fs.Visit(func(f *flag.Flag) {
+		if err == nil && f.Value.String() == "" {
+			err = fmt.Errorf("--%s is set but empty", f.Name)
+		}
+	})
+	if err != nil {
+		return Verify{}, err
+	}
+	rest := fs.Args()
+	if len(rest) != 1 {
+		return Verify{}, fmt.Errorf("verify takes one subject argument, not %d", len(rest))
+	}
+	if rest[0] == "" {
+		return Verify{}, errors.New("the subject argument is empty")
+	}
+	v.SubjectRef = rest[0]
+	return v, nil
+}
+
+// bareFlag is the value of a flag that has one form: written bare, it is
+// true, and absent, false. The flag package hands the bare form to Set as
+// "true", so --flag=true cannot be told from it and is accepted; every other
+// value is refused.
+type bareFlag bool
+
+// IsBoolFlag lets the flag be written without a value.
+func (b *bareFlag) IsBoolFlag() bool { return true }
+
+// String returns the value; the flag package may call it on a nil receiver.
+func (b *bareFlag) String() string { return strconv.FormatBool(b != nil && bool(*b)) }
+
+// Set takes the value the flag package hands over for the bare form.
+func (b *bareFlag) Set(s string) error {
+	if s != "true" {
+		return errors.New("the flag is written bare, without a value")
+	}
+	*b = true
+	return nil
 }
 
 // Lookup returns the value of the variable name in the environment Parse

@@ -23,6 +23,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/lane"
 	"github.com/istr/strike/internal/record"
 	"github.com/istr/strike/internal/registry"
@@ -134,32 +135,32 @@ func TestVerifyTransports(t *testing.T) {
 		name     string
 		laneFile string
 		wantErr  []string
-		opts     verifyOptions
+		opts     config.Verify
 		wantPin  bool
 	}{
-		{name: "anonymous", opts: verifyOptions{subjectRef: uc1Subject}},
-		{name: "deploy step without token", opts: verifyOptions{subjectRef: uc1Subject, deployStep: "deploy"}, wantErr: []string{"need --registry-token", "verify reads anonymously, which is the expected default"}},
-		{name: "registry ca without token", opts: verifyOptions{subjectRef: uc1Subject, registryCA: rootFile}, wantErr: []string{"need --registry-token", "verify reads anonymously, which is the expected default"}},
-		{name: "uc1 root", opts: verifyOptions{subjectRef: uc1Subject, registryToken: source, registryCA: rootFile}, wantPin: true},
-		{name: "uc1 deploy step", opts: verifyOptions{subjectRef: uc1Subject, registryToken: source, registryCA: rootFile, deployStep: "deploy"}, wantErr: []string{"--deploy-step selects a registry deploy of the lane and needs --lane"}},
-		{name: "uc1 without root", opts: verifyOptions{subjectRef: uc1Subject, registryToken: source}, wantErr: []string{"needs --registry-ca"}},
-		{name: "uc1 root not a file source", opts: verifyOptions{subjectRef: uc1Subject, registryToken: source, registryCA: "/etc/root.pem"}, wantErr: []string{"--registry-ca: the source is not file://path"}},
-		{name: "uc1 root missing", opts: verifyOptions{subjectRef: uc1Subject, registryToken: source, registryCA: "file://" + filepath.Join(dir, "missing.pem")}, wantErr: []string{"--registry-ca: stat"}},
-		{name: "uc1 two certificates", opts: verifyOptions{subjectRef: uc1Subject, registryToken: source, registryCA: twoFile}, wantErr: []string{"exactly one PEM certificate"}},
-		{name: "uc1 garbled certificate", opts: verifyOptions{subjectRef: uc1Subject, registryToken: source, registryCA: garbleFile}, wantErr: []string{"parse certificate"}},
-		{name: "uc1 leaf", opts: verifyOptions{subjectRef: uc1Subject, registryToken: source, registryCA: leafFile}, wantErr: []string{"the certificate is not a CA"}},
-		{name: "uc1 intermediate", opts: verifyOptions{subjectRef: uc1Subject, registryToken: source, registryCA: intermediateFile}, wantErr: []string{"the certificate is not a root"}},
-		{name: "uc2 only registry deploy", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: source}, wantPin: true},
-		{name: "uc2 token from a file", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: tokenFile, deployStep: "deploy"}, wantPin: true},
-		{name: "uc2 registry ca", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: source, registryCA: rootFile}, wantErr: []string{"--registry-ca is refused with --lane"}},
-		{name: "uc2 step not a registry deploy", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: source, deployStep: "build"}, wantErr: []string{`--deploy-step "build" names no registry deploy of the lane; its registry deploys are [deploy]`}},
-		{name: "uc2 two registry deploys", laneFile: twoDeploys, opts: verifyOptions{subjectRef: uc2Subject, registryToken: source}, wantErr: []string{"the lane has 2 registry deploys [deploy deploy-b]; --deploy-step selects"}},
-		{name: "uc2 subject elsewhere", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc1Subject, registryToken: source}, wantErr: []string{"the registry token is for registry.example.com, and the subject is on 127.0.0.1:1"}},
-		{name: "uc2 token given as a value", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: valid}, wantErr: []string{"a secret is never given as a value"}},
-		{name: "uc2 token variable unset", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: unsetSource}, wantErr: []string{`env variable "STRIKE_TEST_UNSET_REGISTRY_TOKEN" not set`}},
-		{name: "uc2 token file missing", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: "file://" + filepath.Join(dir, "missing")}, wantErr: []string{"--registry-token: secret file", "stat"}},
-		{name: "uc2 token over the bound", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: longSource}, wantErr: []string{"exceeds the 900s bound"}},
-		{name: "uc2 oidc audience", laneFile: goldenLanePath, opts: verifyOptions{subjectRef: uc2Subject, registryToken: sigstoreSource}, wantErr: []string{`its audience contains the oidc audience "sigstore"`}},
+		{name: "anonymous", opts: config.Verify{SubjectRef: uc1Subject}},
+		{name: "deploy step without token", opts: config.Verify{SubjectRef: uc1Subject, DeployStep: "deploy"}, wantErr: []string{"need --registry-token", "verify reads anonymously, which is the expected default"}},
+		{name: "registry ca without token", opts: config.Verify{SubjectRef: uc1Subject, RegistryCA: rootFile}, wantErr: []string{"need --registry-token", "verify reads anonymously, which is the expected default"}},
+		{name: "uc1 root", opts: config.Verify{SubjectRef: uc1Subject, RegistryToken: source, RegistryCA: rootFile}, wantPin: true},
+		{name: "uc1 deploy step", opts: config.Verify{SubjectRef: uc1Subject, RegistryToken: source, RegistryCA: rootFile, DeployStep: "deploy"}, wantErr: []string{"--deploy-step selects a registry deploy of the lane and needs --lane"}},
+		{name: "uc1 without root", opts: config.Verify{SubjectRef: uc1Subject, RegistryToken: source}, wantErr: []string{"needs --registry-ca"}},
+		{name: "uc1 root not a file source", opts: config.Verify{SubjectRef: uc1Subject, RegistryToken: source, RegistryCA: "/etc/root.pem"}, wantErr: []string{"--registry-ca: the source is not file://path"}},
+		{name: "uc1 root missing", opts: config.Verify{SubjectRef: uc1Subject, RegistryToken: source, RegistryCA: "file://" + filepath.Join(dir, "missing.pem")}, wantErr: []string{"--registry-ca: stat"}},
+		{name: "uc1 two certificates", opts: config.Verify{SubjectRef: uc1Subject, RegistryToken: source, RegistryCA: twoFile}, wantErr: []string{"exactly one PEM certificate"}},
+		{name: "uc1 garbled certificate", opts: config.Verify{SubjectRef: uc1Subject, RegistryToken: source, RegistryCA: garbleFile}, wantErr: []string{"parse certificate"}},
+		{name: "uc1 leaf", opts: config.Verify{SubjectRef: uc1Subject, RegistryToken: source, RegistryCA: leafFile}, wantErr: []string{"the certificate is not a CA"}},
+		{name: "uc1 intermediate", opts: config.Verify{SubjectRef: uc1Subject, RegistryToken: source, RegistryCA: intermediateFile}, wantErr: []string{"the certificate is not a root"}},
+		{name: "uc2 only registry deploy", laneFile: goldenLanePath, opts: config.Verify{SubjectRef: uc2Subject, RegistryToken: source}, wantPin: true},
+		{name: "uc2 token from a file", laneFile: goldenLanePath, opts: config.Verify{SubjectRef: uc2Subject, RegistryToken: tokenFile, DeployStep: "deploy"}, wantPin: true},
+		{name: "uc2 registry ca", laneFile: goldenLanePath, opts: config.Verify{SubjectRef: uc2Subject, RegistryToken: source, RegistryCA: rootFile}, wantErr: []string{"--registry-ca is refused with --lane"}},
+		{name: "uc2 step not a registry deploy", laneFile: goldenLanePath, opts: config.Verify{SubjectRef: uc2Subject, RegistryToken: source, DeployStep: "build"}, wantErr: []string{`--deploy-step "build" names no registry deploy of the lane; its registry deploys are [deploy]`}},
+		{name: "uc2 two registry deploys", laneFile: twoDeploys, opts: config.Verify{SubjectRef: uc2Subject, RegistryToken: source}, wantErr: []string{"the lane has 2 registry deploys [deploy deploy-b]; --deploy-step selects"}},
+		{name: "uc2 subject elsewhere", laneFile: goldenLanePath, opts: config.Verify{SubjectRef: uc1Subject, RegistryToken: source}, wantErr: []string{"the registry token is for registry.example.com, and the subject is on 127.0.0.1:1"}},
+		{name: "uc2 token given as a value", laneFile: goldenLanePath, opts: config.Verify{SubjectRef: uc2Subject, RegistryToken: valid}, wantErr: []string{"a secret is never given as a value"}},
+		{name: "uc2 token variable unset", laneFile: goldenLanePath, opts: config.Verify{SubjectRef: uc2Subject, RegistryToken: unsetSource}, wantErr: []string{`env variable "STRIKE_TEST_UNSET_REGISTRY_TOKEN" not set`}},
+		{name: "uc2 token file missing", laneFile: goldenLanePath, opts: config.Verify{SubjectRef: uc2Subject, RegistryToken: "file://" + filepath.Join(dir, "missing")}, wantErr: []string{"--registry-token: secret file", "stat"}},
+		{name: "uc2 token over the bound", laneFile: goldenLanePath, opts: config.Verify{SubjectRef: uc2Subject, RegistryToken: longSource}, wantErr: []string{"exceeds the 900s bound"}},
+		{name: "uc2 oidc audience", laneFile: goldenLanePath, opts: config.Verify{SubjectRef: uc2Subject, RegistryToken: sigstoreSource}, wantErr: []string{`its audience contains the oidc audience "sigstore"`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -171,9 +172,7 @@ func TestVerifyTransports(t *testing.T) {
 				}
 				p = parsed
 			}
-			opts := tt.opts
-			opts.env = env
-			src, err := verifyTransports(opts, p, registry.SystemTransports{})
+			src, err := verifyTransports(tt.opts, env, p, registry.SystemTransports{})
 			if len(tt.wantErr) > 0 {
 				if err == nil {
 					t.Fatal("want an error, got nil")
@@ -239,17 +238,17 @@ func TestRunVerifyUC1RegistryToken(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	opts := verifyOptions{
-		env:           lookupIn(map[string]string{"STRIKE_TEST_REGISTRY_TOKEN": token}),
-		subjectRef:    host + "/app@sha256:" + subjectHex,
-		identity:      goldenIdentity,
-		issuer:        goldenIssuer,
-		trustRootRef:  goldenTrustRootRef(t, localRegistry(t)),
-		registryToken: source,
-		registryCA:    writeFile(t, dir, "root.pem", certPEM(srv.Certificate())),
+	env := lookupIn(map[string]string{"STRIKE_TEST_REGISTRY_TOKEN": token})
+	opts := config.Verify{
+		SubjectRef:    host + "/app@sha256:" + subjectHex,
+		Identity:      goldenIdentity,
+		Issuer:        goldenIssuer,
+		TrustRootRef:  goldenTrustRootRef(t, localRegistry(t)),
+		RegistryToken: source,
+		RegistryCA:    writeFile(t, dir, "root.pem", certPEM(srv.Certificate())),
 	}
 	logBuf := captureLog(t)
-	if runErr := runVerify(context.Background(), io.Discard, opts, registry.SystemTransports{}, failOnWait(t)); runErr != nil {
+	if runErr := runVerify(context.Background(), io.Discard, opts, env, registry.SystemTransports{}, failOnWait(t)); runErr != nil {
 		t.Fatalf("runVerify under the registry token: %v", runErr)
 	}
 	for _, layer := range layers {
@@ -263,8 +262,8 @@ func TestRunVerifyUC1RegistryToken(t *testing.T) {
 		t.Fatalf("fixture anchor: %v", err)
 	}
 	wrong := opts
-	wrong.registryCA = writeFile(t, dir, "other-root.pem", certPEM(anchor))
-	if err := runVerify(context.Background(), io.Discard, wrong, registry.SystemTransports{}, failOnWait(t)); err == nil {
+	wrong.RegistryCA = writeFile(t, dir, "other-root.pem", certPEM(anchor))
+	if err := runVerify(context.Background(), io.Discard, wrong, env, registry.SystemTransports{}, failOnWait(t)); err == nil {
 		t.Error("runVerify read a registry that does not chain to the declared root")
 	}
 }

@@ -8,9 +8,9 @@ strike subcommands share one shape: the positional argument is the command's
 - For `verify`, the subject is the artifact (`<image@digest>`), and the lane --
   now context, not subject -- moves to `--lane`.
 
-The default lane is `./lane.yaml` for both the implicit positional (run /
-validate / dag) and the `--lane` flag (verify). An empty lane file argument is
-an error, and so is a second one.
+An empty lane file argument is an error, and so is a second one. The
+`--lane` flag of `verify` has no default: without it, verify runs in UC1
+(below).
 
 ## verify
 
@@ -19,7 +19,11 @@ strike verify [flags] <image@digest>
 ```
 
 The artifact reference must be digest-pinned (`repo@sha256:<hex>`); a tag is
-rejected. Flags precede the positional.
+rejected. Flags precede the positional, and exactly one positional follows
+them; an empty one is an error. A flag given an empty value is an error that
+names the flag. `--no-engine-trust` is written bare: a value is refused,
+except `true`, which the flag parser cannot tell from the bare form. `-h` and
+`-help` print the usage and exit 1, as for a command strike does not know.
 
 Two modes, auto-detected:
 

@@ -29,6 +29,7 @@ import (
 
 	"github.com/istr/strike/internal/capsule"
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
 	"github.com/istr/strike/internal/deploy"
 	"github.com/istr/strike/internal/endpoint"
@@ -270,15 +271,15 @@ func harnessRoots(t *testing.T, caddyRoot string) *x509.CertPool {
 func assertVerifies(ctx context.Context, t *testing.T, lanePath string, subject, trustRoot name.Digest, anonymous registry.SystemTransports, env map[string]string) {
 	t.Helper()
 	source := "env://REGISTRY_ID_TOKEN"
-	opts := verifyOptions{
-		env:           lookupIn(env),
-		subjectRef:    subject.String(),
-		laneFile:      lanePath,
-		trustRootRef:  trustRoot.String(),
-		registryToken: source,
+	lookup := lookupIn(env)
+	opts := config.Verify{
+		SubjectRef:    subject.String(),
+		LaneFile:      lanePath,
+		TrustRootRef:  trustRoot.String(),
+		RegistryToken: source,
 	}
 	logBuf := captureLog(t)
-	if err := runVerify(ctx, io.Discard, opts, anonymous, failOnWait(t)); err != nil {
+	if err := runVerify(ctx, io.Discard, opts, lookup, anonymous, failOnWait(t)); err != nil {
 		t.Fatalf("verify under the registry token: %v\n%s", err, logBuf.String())
 	}
 	for _, layer := range []string{"sealed", "engine-dependent", "informational"} {
@@ -287,8 +288,8 @@ func assertVerifies(ctx context.Context, t *testing.T, lanePath string, subject,
 		}
 	}
 	withoutToken := opts
-	withoutToken.registryToken = ""
-	err := runVerify(ctx, io.Discard, withoutToken, anonymous, failOnWait(t))
+	withoutToken.RegistryToken = ""
+	err := runVerify(ctx, io.Discard, withoutToken, lookup, anonymous, failOnWait(t))
 	switch {
 	case err == nil:
 		t.Error("an anonymous verify read the private harness registry")
@@ -338,14 +339,14 @@ func assertVerifiesAnonymously(ctx context.Context, t *testing.T, lanePath strin
 	t.Helper()
 	cases := []struct {
 		name string
-		opts verifyOptions
+		opts config.Verify
 	}{
-		{name: "UC2", opts: verifyOptions{subjectRef: subject.String(), laneFile: lanePath, trustRootRef: trustRoot.String()}},
-		{name: "UC1", opts: verifyOptions{subjectRef: subject.String(), identity: itestIdentity, issuer: itestIssuer, trustRootRef: trustRoot.String()}},
+		{name: "UC2", opts: config.Verify{SubjectRef: subject.String(), LaneFile: lanePath, TrustRootRef: trustRoot.String()}},
+		{name: "UC1", opts: config.Verify{SubjectRef: subject.String(), Identity: itestIdentity, Issuer: itestIssuer, TrustRootRef: trustRoot.String()}},
 	}
 	for _, c := range cases {
 		logBuf := captureLog(t)
-		if err := runVerify(ctx, io.Discard, c.opts, anonymous, failOnWait(t)); err != nil {
+		if err := runVerify(ctx, io.Discard, c.opts, nil, anonymous, failOnWait(t)); err != nil {
 			t.Fatalf("%s: anonymous verify of the public copy: %v\n%s", c.name, err, logBuf.String())
 		}
 		for _, layer := range []string{"sealed", "engine-dependent", "informational"} {

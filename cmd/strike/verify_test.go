@@ -24,6 +24,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/record"
@@ -225,14 +226,14 @@ func TestRunVerifyHappyPathUC1(t *testing.T) {
 	attachGoldenLayers(t, host, subjectHex, record.TrustLayerSealed, record.TrustLayerEngineDependent, record.TrustLayerInformational)
 
 	var out bytes.Buffer
-	opts := verifyOptions{
-		subjectRef:   host + "/app@sha256:" + subjectHex,
-		identity:     goldenIdentity,
-		issuer:       goldenIssuer,
-		trustRootRef: goldenTrustRootRef(t, host),
+	opts := config.Verify{
+		SubjectRef:   host + "/app@sha256:" + subjectHex,
+		Identity:     goldenIdentity,
+		Issuer:       goldenIssuer,
+		TrustRootRef: goldenTrustRootRef(t, host),
 	}
 	logBuf := captureLog(t)
-	if err := runVerify(context.Background(), &out, opts, registry.SystemTransports{}, failOnWait(t)); err != nil {
+	if err := runVerify(context.Background(), &out, opts, nil, registry.SystemTransports{}, failOnWait(t)); err != nil {
 		t.Fatalf("runVerify: %v", err)
 	}
 	for _, layer := range []record.TrustLayer{record.TrustLayerSealed, record.TrustLayerEngineDependent, record.TrustLayerInformational} {
@@ -290,14 +291,14 @@ func TestRunVerifySubjectMismatch(t *testing.T) {
 	attachGolden(t, host, other, bundle)
 
 	var out bytes.Buffer
-	opts := verifyOptions{
-		subjectRef:   host + "/app@sha256:" + other,
-		identity:     goldenIdentity,
-		issuer:       goldenIssuer,
-		trustRootRef: goldenTrustRootRef(t, host),
+	opts := config.Verify{
+		SubjectRef:   host + "/app@sha256:" + other,
+		Identity:     goldenIdentity,
+		Issuer:       goldenIssuer,
+		TrustRootRef: goldenTrustRootRef(t, host),
 	}
 	logBuf := captureLog(t)
-	if err := runVerify(context.Background(), &out, opts, registry.SystemTransports{}, noWait); err == nil {
+	if err := runVerify(context.Background(), &out, opts, nil, registry.SystemTransports{}, noWait); err == nil {
 		t.Fatal("runVerify accepted a bundle whose subject is not the requested artifact")
 	}
 	if out.Len() != 0 {
@@ -313,19 +314,19 @@ func TestRunVerifyModeValidation(t *testing.T) {
 	tests := []struct {
 		name    string
 		wantErr string
-		opts    verifyOptions
+		opts    config.Verify
 	}{
-		{"identity with lane", "", verifyOptions{subjectRef: ref, identity: goldenIdentity, laneFile: "lane.yaml"}},
-		{"issuer with lane", "", verifyOptions{subjectRef: ref, issuer: goldenIssuer, laneFile: "lane.yaml"}},
-		{"neither mode", "", verifyOptions{subjectRef: ref}},
-		{"uc1 missing issuer", "", verifyOptions{subjectRef: ref, identity: goldenIdentity}},
-		{"uc1 missing identity", "", verifyOptions{subjectRef: ref, issuer: goldenIssuer}},
-		{"uc1 issuer with query", "--issuer:", verifyOptions{subjectRef: ref, identity: goldenIdentity, issuer: goldenIssuer + "?a=b"}},
-		{"uc1 identity not a uri", "--identity:", verifyOptions{subjectRef: ref, identity: "1tester:example.com", issuer: goldenIssuer}},
+		{"identity with lane", "", config.Verify{SubjectRef: ref, Identity: goldenIdentity, LaneFile: "lane.yaml"}},
+		{"issuer with lane", "", config.Verify{SubjectRef: ref, Issuer: goldenIssuer, LaneFile: "lane.yaml"}},
+		{"neither mode", "", config.Verify{SubjectRef: ref}},
+		{"uc1 missing issuer", "", config.Verify{SubjectRef: ref, Identity: goldenIdentity}},
+		{"uc1 missing identity", "", config.Verify{SubjectRef: ref, Issuer: goldenIssuer}},
+		{"uc1 issuer with query", "--issuer:", config.Verify{SubjectRef: ref, Identity: goldenIdentity, Issuer: goldenIssuer + "?a=b"}},
+		{"uc1 identity not a uri", "--identity:", config.Verify{SubjectRef: ref, Identity: "1tester:example.com", Issuer: goldenIssuer}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := runVerify(context.Background(), io.Discard, tt.opts, registry.SystemTransports{}, noWait)
+			err := runVerify(context.Background(), io.Discard, tt.opts, nil, registry.SystemTransports{}, noWait)
 			if err == nil {
 				t.Fatal("want an error, got nil")
 			}
@@ -339,12 +340,12 @@ func TestRunVerifyModeValidation(t *testing.T) {
 // TestRunVerifyNoTrustRoot: UC1 with no --trust-root and no lane has no anchor;
 // ResolveTrustedMaterial's sentinel must surface.
 func TestRunVerifyNoTrustRoot(t *testing.T) {
-	opts := verifyOptions{
-		subjectRef: "example.com/app@sha256:" + strings.Repeat("0", 64),
-		identity:   goldenIdentity,
-		issuer:     goldenIssuer,
+	opts := config.Verify{
+		SubjectRef: "example.com/app@sha256:" + strings.Repeat("0", 64),
+		Identity:   goldenIdentity,
+		Issuer:     goldenIssuer,
 	}
-	if err := runVerify(context.Background(), io.Discard, opts, registry.SystemTransports{}, noWait); !errors.Is(err, verify.ErrNoTrustRoot) {
+	if err := runVerify(context.Background(), io.Discard, opts, nil, registry.SystemTransports{}, noWait); !errors.Is(err, verify.ErrNoTrustRoot) {
 		t.Fatalf("err = %v, want ErrNoTrustRoot", err)
 	}
 }
@@ -353,13 +354,13 @@ func TestRunVerifyNoTrustRoot(t *testing.T) {
 func TestRunVerifyNoBundles(t *testing.T) {
 	host := localRegistry(t)
 	subject := pushSubject(t, host+"/app:v1")
-	opts := verifyOptions{
-		subjectRef:   host + "/app@" + subject.Digest.String(),
-		identity:     goldenIdentity,
-		issuer:       goldenIssuer,
-		trustRootRef: goldenTrustRootRef(t, host),
+	opts := config.Verify{
+		SubjectRef:   host + "/app@" + subject.Digest.String(),
+		Identity:     goldenIdentity,
+		Issuer:       goldenIssuer,
+		TrustRootRef: goldenTrustRootRef(t, host),
 	}
-	err := runVerify(context.Background(), io.Discard, opts, registry.SystemTransports{}, noWait)
+	err := runVerify(context.Background(), io.Discard, opts, nil, registry.SystemTransports{}, noWait)
 	if err == nil || !strings.Contains(err.Error(), "no attestation bundles") {
 		t.Fatalf("err = %v, want a no-bundles error", err)
 	}
@@ -370,13 +371,13 @@ func TestRunVerifyNoBundles(t *testing.T) {
 // subject check cannot be built and the verify fails before any bundle is read.
 func TestRunVerifyRejectsNonSha256Subject(t *testing.T) {
 	host := localRegistry(t)
-	opts := verifyOptions{
-		subjectRef:   host + "/app@sha512:" + strings.Repeat("0", 128),
-		identity:     goldenIdentity,
-		issuer:       goldenIssuer,
-		trustRootRef: goldenTrustRootRef(t, host),
+	opts := config.Verify{
+		SubjectRef:   host + "/app@sha512:" + strings.Repeat("0", 128),
+		Identity:     goldenIdentity,
+		Issuer:       goldenIssuer,
+		TrustRootRef: goldenTrustRootRef(t, host),
 	}
-	err := runVerify(context.Background(), io.Discard, opts, registry.SystemTransports{}, noWait)
+	err := runVerify(context.Background(), io.Discard, opts, nil, registry.SystemTransports{}, noWait)
 	if err == nil || !strings.Contains(err.Error(), "subject digest:") {
 		t.Fatalf("err = %v, want a subject digest error", err)
 	}
@@ -476,13 +477,13 @@ func TestRunVerifyUC2HappyPath(t *testing.T) {
 	host := localRegistry(t)
 	attachGoldenLayers(t, host, subjectHex, record.TrustLayerSealed, record.TrustLayerEngineDependent, record.TrustLayerInformational)
 
-	opts := verifyOptions{
-		subjectRef:   host + "/app@sha256:" + subjectHex,
-		laneFile:     filepath.Join("..", "..", "internal", "verify", "testdata", "golden", "lane.yaml"),
-		trustRootRef: goldenTrustRootRef(t, host),
+	opts := config.Verify{
+		SubjectRef:   host + "/app@sha256:" + subjectHex,
+		LaneFile:     filepath.Join("..", "..", "internal", "verify", "testdata", "golden", "lane.yaml"),
+		TrustRootRef: goldenTrustRootRef(t, host),
 	}
 	logBuf := captureLog(t)
-	if err := runVerify(context.Background(), io.Discard, opts, registry.SystemTransports{}, failOnWait(t)); err != nil {
+	if err := runVerify(context.Background(), io.Discard, opts, nil, registry.SystemTransports{}, failOnWait(t)); err != nil {
 		t.Fatalf("runVerify UC2: %v", err)
 	}
 	for _, layer := range []record.TrustLayer{record.TrustLayerSealed, record.TrustLayerEngineDependent, record.TrustLayerInformational} {
@@ -500,14 +501,14 @@ func TestRunVerifyMissingEngineDependent(t *testing.T) {
 	host := localRegistry(t)
 	attachGoldenLayers(t, host, subjectHex, record.TrustLayerSealed, record.TrustLayerInformational)
 
-	base := verifyOptions{
-		subjectRef:   host + "/app@sha256:" + subjectHex,
-		identity:     goldenIdentity,
-		issuer:       goldenIssuer,
-		trustRootRef: goldenTrustRootRef(t, host),
+	base := config.Verify{
+		SubjectRef:   host + "/app@sha256:" + subjectHex,
+		Identity:     goldenIdentity,
+		Issuer:       goldenIssuer,
+		TrustRootRef: goldenTrustRootRef(t, host),
 	}
 	logBuf := captureLog(t)
-	if err := runVerify(context.Background(), io.Discard, base, registry.SystemTransports{}, noWait); err == nil {
+	if err := runVerify(context.Background(), io.Discard, base, nil, registry.SystemTransports{}, noWait); err == nil {
 		t.Fatal("want error: an absent engine-dependent layer must gate without --no-engine-trust")
 	}
 	if !strings.Contains(logBuf.String(), "FAIL  engine-dependent: required statement is absent") {
@@ -515,8 +516,8 @@ func TestRunVerifyMissingEngineDependent(t *testing.T) {
 	}
 
 	withFlag := base
-	withFlag.noEngineTrust = true
-	if err := runVerify(context.Background(), io.Discard, withFlag, registry.SystemTransports{}, failOnWait(t)); err != nil {
+	withFlag.NoEngineTrust = true
+	if err := runVerify(context.Background(), io.Discard, withFlag, nil, registry.SystemTransports{}, failOnWait(t)); err != nil {
 		t.Fatalf("runVerify --no-engine-trust: %v", err)
 	}
 	if !strings.Contains(logBuf.String(), "engine-dependent: absent") {
@@ -533,13 +534,13 @@ func TestRunVerifyMissingInformational(t *testing.T) {
 	attachGoldenLayers(t, host, subjectHex, record.TrustLayerSealed, record.TrustLayerEngineDependent)
 
 	logBuf := captureLog(t)
-	opts := verifyOptions{
-		subjectRef:   host + "/app@sha256:" + subjectHex,
-		identity:     goldenIdentity,
-		issuer:       goldenIssuer,
-		trustRootRef: goldenTrustRootRef(t, host),
+	opts := config.Verify{
+		SubjectRef:   host + "/app@sha256:" + subjectHex,
+		Identity:     goldenIdentity,
+		Issuer:       goldenIssuer,
+		TrustRootRef: goldenTrustRootRef(t, host),
 	}
-	if err := runVerify(context.Background(), io.Discard, opts, registry.SystemTransports{}, failOnWait(t)); err != nil {
+	if err := runVerify(context.Background(), io.Discard, opts, nil, registry.SystemTransports{}, failOnWait(t)); err != nil {
 		t.Fatalf("runVerify: %v", err)
 	}
 	if !strings.Contains(logBuf.String(), "informational: absent") {

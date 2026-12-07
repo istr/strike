@@ -67,7 +67,11 @@ func main() {
 
 	switch cfg.Command {
 	case "verify":
-		cmdVerify(cfg.VerifyArgs, cfg.Lookup)
+		// Verified statements go to stdout; sentinels and diagnostics go to
+		// stderr, through log.
+		if verifyErr := runVerify(context.Background(), fatalWriter{os.Stdout}, cfg.Verify, cfg.Lookup, registry.SystemTransports{}, clock.Wait); verifyErr != nil {
+			log.Fatalf("error: %v", verifyErr)
+		}
 	case "validate":
 		cmdValidate(cfg.LaneFile)
 	case "dag":
