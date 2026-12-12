@@ -7,6 +7,10 @@ for queries; this file is the cross-arc truth for *what runs next*. IDs only
 
 - item-0004
 - item-0002
+- item-0199
+- item-0200
+- item-0201
+- item-0202
 - item-0005
 - item-0127
 - item-0007
