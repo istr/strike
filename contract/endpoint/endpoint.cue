@@ -31,9 +31,8 @@ package endpoint
 }
 
 // TLS is a TLS-carriage endpoint: an address plus a single server-trust
-// anchor. The field set restates #ServerTLS rather than embedding it: the
-// JSON Schema export of an embedding is not satisfiable (ADR-017 amendment
-// 2026-11-22).
+// anchor. The field set restates #ServerTLS rather than embedding it
+// (ADR-017, amendment 2026-12-13).
 #TLS: {
 	@go(TLS)
 	type!: "https" @go(Type,type=CarriageType)

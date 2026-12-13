@@ -28,11 +28,6 @@ import (
 	// verifiers to pair attestations against the same lane across runs.
 	// Distinct from `name`, which is human-display.
 	id: primitive.#Identifier @go(ID)
-	// NOTE: the exported JSON Schema for this map is open (patternProperties
-	// only), unlike artifacts (additionalProperties:false). strike validates
-	// CUE-natively in parse.go and rejects non-#Identifier keys in-process; an
-	// external verifier consuming only the exported schema would not. Accepted
-	// until the secrets contract is revisited separately (YAGNI).
 	secrets?: {
 		[ID=primitive.#Identifier]: #SecretSource
 	} & struct.MinFields(1) @go(Secrets,type=map["github.com/istr/strike/contract/primitive".Identifier]SecretSource)

@@ -11,8 +11,13 @@
 // conjunct of the value of a field. A struct.MinFields anywhere else, a site in
 // a definition whose name more than one package declares, and a site whose
 // place is missing from an export that holds its definition fail the
-// generation. A site in a definition no export holds is not a schema site. An
-// export without a site keeps the bytes cue wrote.
+// generation. A site in a definition no export holds is not a schema site.
+//
+// It then repairs two forms in which the export reads differently from CUE
+// (ADR-017, amendment 2026-12-13): an object that refers to a definition
+// beside its own properties takes the fields of the definition, and a map of
+// patterns alone is closed. An export without a site and without such a form
+// keeps the bytes cue wrote.
 package main
 
 import (
@@ -244,8 +249,9 @@ func minimum(call *ast.CallExpr) (int, bool) {
 }
 
 // complete places in the export file every site of a definition it holds --
-// the definition root at the document root, every other under $defs -- and
-// rewrites the file if it placed one.
+// the definition root at the document root, every other under $defs --,
+// repairs the export, and rewrites the file if it placed a site or repaired a
+// form.
 func complete(tree *os.Root, file, root string, sites []site) error {
 	src, err := tree.ReadFile(file)
 	if err != nil {
@@ -274,7 +280,11 @@ func complete(tree *os.Root, file, root string, sites []site) error {
 		at["minProperties"] = json.Number(strconv.Itoa(s.n))
 		placed++
 	}
-	if placed == 0 {
+	repaired, err := repair(doc)
+	if err != nil {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	if placed == 0 && repaired == 0 {
 		return nil
 	}
 	var out bytes.Buffer

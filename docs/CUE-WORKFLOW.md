@@ -118,7 +118,9 @@ make generate     # go generate ./contract, which runs:
                   #   cue export ./lane ./attest --out jsonschema
                   #     -> contract/*.schema.json
                   #   tools/genschema: write minProperties where a field
-                  #     carries struct.MinFields, which the export drops
+                  #     carries struct.MinFields, which the export drops;
+                  #     merge a definition referred to beside properties
+                  #     into the object, and close a map of patterns alone
                   #   cue export ./trustlayers --out json
                   #     -> contract/trust-layers.json
                   #   cue exp gengotypes over lane, primitive, endpoint,
