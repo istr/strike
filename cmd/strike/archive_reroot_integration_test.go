@@ -31,7 +31,7 @@ func TestWholeWorkdirOutput_Integration(t *testing.T) {
 	eng := testutil.RequireEngine(t)
 	ctx := context.Background()
 
-	const img = "cgr.dev/chainguard/go@sha256:806b06607f346ed94cbf0c7e0821502f8a048b22f30bbd9a0e46cc28bfe2146d"
+	const img = "cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932"
 	mountEnsureImage(t, eng, img)
 
 	vol := fmt.Sprintf("strike-workdir-itest-%d", clock.Wall().UnixNano())

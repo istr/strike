@@ -572,7 +572,9 @@ container from the Go image.
    npm tarball once its sha512 matches the integrity the registry states, a
    GitHub release asset under the sha256 GitHub states for it. The
    `heldReleases` table keeps the podman client at its release: it follows
-   the version of the engine (ADR-055) and moves with it.
+   the version of the engine (ADR-055) and moves with it. It also keeps
+   Mistral Vibe at its release: a release marked latest may publish no
+   vibe-acp build, so the operator moves that pin.
 5. `go get -u -t go@<release> ./... tool` and `go mod tidy` run in the new Go
    image with the tree mounted, and move the `go` directive and every module
    requirement.

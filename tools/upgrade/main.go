@@ -107,8 +107,9 @@ var pinnedByHand = map[string]bool{"cmd/strike/materialize_integration_test.go":
 
 // heldReleases names the GitHub repositories whose downloads stay at their
 // release. The podman client follows the version of the engine it talks to
-// (ADR-055), not the newest release.
-var heldReleases = map[string]bool{"containers/podman": true}
+// (ADR-055), not the newest release. Mistral Vibe marks releases as latest
+// that publish no vibe-acp build, so the operator moves its pin.
+var heldReleases = map[string]bool{"containers/podman": true, "mistralai/mistral-vibe": true}
 
 // walked names the files whose references the command follows, by name and
 // by extension.

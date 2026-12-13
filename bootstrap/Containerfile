@@ -31,15 +31,15 @@
 #
 # The run line that executes stage_1 is in README.md, section Bootstrap.
 #
-FROM cgr.dev/chainguard/static@sha256:939754fefdbdb198356dc3187310417777d4dd8561be000885e224d49a4ce727 AS builder
+FROM cgr.dev/chainguard/static@sha256:61f512761cd07bf508307609981979bfa7888e3b767166a9f6f5e7f1e609b3e0 AS builder
 ARG GIT_COMMIT
-COPY --from=cgr.dev/chainguard/go@sha256:806b06607f346ed94cbf0c7e0821502f8a048b22f30bbd9a0e46cc28bfe2146d /usr/lib/go /usr/lib/go
+COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 /usr/lib/go /usr/lib/go
 # git's runtime closure and the NSS compat module the static base's
 # nsswitch.conf names.
-COPY --from=cgr.dev/chainguard/git@sha256:00b30fd8f9e81a575c27b6dd0f8f93055f6761710b5071eaebcd692b83b945a9 /usr/lib/ld-linux-x86-64.so.2 /usr/lib/libc.so.6 /usr/lib/libm.so.6 /usr/lib/libresolv.so.2 /usr/lib/libnss_compat.so.2 /usr/lib/libpcre2-8.so.0 /usr/lib/libz.so.1 /usr/lib/libexpat.so.1 /usr/lib/libcurl.so.4 /usr/lib/libnghttp3.so.9 /usr/lib/libngtcp2_crypto_ossl.so.0 /usr/lib/libngtcp2.so.16 /usr/lib/libnghttp2.so.14 /usr/lib/libidn2.so.0 /usr/lib/libldap.so.2 /usr/lib/liblber.so.2 /usr/lib/libpsl.so.5 /usr/lib/libssl.so.4 /usr/lib/libcrypto.so.4 /usr/lib/libgssapi_krb5.so.2 /usr/lib/libbrotlidec.so.1 /usr/lib/libbrotlienc.so.1 /usr/lib/libbrotlicommon.so.1 /usr/lib/libunistring.so.5 /usr/lib/libsasl2.so.3 /usr/lib/libkrb5.so.3 /usr/lib/libk5crypto.so.3 /usr/lib/libcom_err.so.2 /usr/lib/libkrb5support.so.0 /usr/lib/libkeyutils.so.1 /usr/lib/
-COPY --from=cgr.dev/chainguard/git@sha256:00b30fd8f9e81a575c27b6dd0f8f93055f6761710b5071eaebcd692b83b945a9 /usr/bin/git /usr/bin/git
-COPY --from=cgr.dev/chainguard/git@sha256:00b30fd8f9e81a575c27b6dd0f8f93055f6761710b5071eaebcd692b83b945a9 /usr/libexec/git-core /usr/libexec/git-core
-COPY --from=cgr.dev/chainguard/git@sha256:00b30fd8f9e81a575c27b6dd0f8f93055f6761710b5071eaebcd692b83b945a9 /usr/share/git-core /usr/share/git-core
+COPY --from=cgr.dev/chainguard/git@sha256:98750b70d471bf502d527d398dc4c322f896842108a94ad1f52401f7f3624991 /usr/lib/ld-linux-x86-64.so.2 /usr/lib/libc.so.6 /usr/lib/libm.so.6 /usr/lib/libresolv.so.2 /usr/lib/libnss_compat.so.2 /usr/lib/libpcre2-8.so.0 /usr/lib/libz.so.1 /usr/lib/libexpat.so.1 /usr/lib/libcurl.so.4 /usr/lib/libnghttp3.so.9 /usr/lib/libngtcp2_crypto_ossl.so.0 /usr/lib/libngtcp2.so.16 /usr/lib/libnghttp2.so.14 /usr/lib/libidn2.so.0 /usr/lib/libldap.so.2 /usr/lib/liblber.so.2 /usr/lib/libpsl.so.5 /usr/lib/libssl.so.4 /usr/lib/libcrypto.so.4 /usr/lib/libgssapi_krb5.so.2 /usr/lib/libbrotlidec.so.1 /usr/lib/libbrotlienc.so.1 /usr/lib/libbrotlicommon.so.1 /usr/lib/libunistring.so.5 /usr/lib/libsasl2.so.3 /usr/lib/libkrb5.so.3 /usr/lib/libk5crypto.so.3 /usr/lib/libcom_err.so.2 /usr/lib/libkrb5support.so.0 /usr/lib/libkeyutils.so.1 /usr/lib/
+COPY --from=cgr.dev/chainguard/git@sha256:98750b70d471bf502d527d398dc4c322f896842108a94ad1f52401f7f3624991 /usr/bin/git /usr/bin/git
+COPY --from=cgr.dev/chainguard/git@sha256:98750b70d471bf502d527d398dc4c322f896842108a94ad1f52401f7f3624991 /usr/libexec/git-core /usr/libexec/git-core
+COPY --from=cgr.dev/chainguard/git@sha256:98750b70d471bf502d527d398dc4c322f896842108a94ad1f52401f7f3624991 /usr/share/git-core /usr/share/git-core
 USER 0
 ENV PATH=/usr/lib/go/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/sbin:/bin
 WORKDIR /src
@@ -60,7 +60,7 @@ COPY --from=builder /src/.git/HEAD /src/bootstrap/input/HEAD
 COPY --from=harness caddy-root.crt /src/bootstrap/input/caddy-root.crt
 RUN ["go", "tool", "cue", "export", "./bootstrap", "-e", "out", "--out", "yaml", "--outfile", "/src/bootstrap/lane.yaml"]
 
-FROM cgr.dev/chainguard/static@sha256:939754fefdbdb198356dc3187310417777d4dd8561be000885e224d49a4ce727
+FROM cgr.dev/chainguard/static@sha256:61f512761cd07bf508307609981979bfa7888e3b767166a9f6f5e7f1e609b3e0
 COPY --from=builder /src/strike /usr/bin/strike
 COPY --from=render /src/bootstrap/lane.yaml /bootstrap/lane.yaml
 ENTRYPOINT ["/usr/bin/strike"]

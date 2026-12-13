@@ -25,8 +25,8 @@ import (
 
 // Digest-pinned image references.
 const (
-	goImage    = "cgr.dev/chainguard/go@sha256:806b06607f346ed94cbf0c7e0821502f8a048b22f30bbd9a0e46cc28bfe2146d"
-	staticBase = "cgr.dev/chainguard/static@sha256:fc42af33e643f20d08baf03cddcc1c02ba57052dfb02edb0d79f3fc47bcea8d9"
+	goImage    = "cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932"
+	staticBase = "cgr.dev/chainguard/static@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80"
 )
 
 // ensureImage materializes an image through the production path if the

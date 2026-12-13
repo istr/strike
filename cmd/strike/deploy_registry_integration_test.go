@@ -137,7 +137,7 @@ registries:
 steps:
   - id: pack
     pack:
-      base: cgr.dev/chainguard/static@sha256:fc42af33e643f20d08baf03cddcc1c02ba57052dfb02edb0d79f3fc47bcea8d9
+      base: cgr.dev/chainguard/static@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80
   - id: deploy
     deploy:
       method:

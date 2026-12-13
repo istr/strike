@@ -19,7 +19,7 @@ import (
 // Redeclared here because that package (integration_test) is not
 // importable from cmd/strike (package main).
 const (
-	mountGoImage = "cgr.dev/chainguard/go@sha256:806b06607f346ed94cbf0c7e0821502f8a048b22f30bbd9a0e46cc28bfe2146d"
+	mountGoImage = "cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932"
 )
 
 // mountEnsureImage materializes an image through the production path if the
