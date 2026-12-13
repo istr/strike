@@ -88,7 +88,7 @@ affects two concrete security surfaces:
 - **Peer certificate validity windows.** When strike dials a declared
   peer over TLS, Go's standard library checks the certificate's
   `NotBefore` and `NotAfter` against the host clock, even in
-  leaf-pinned mode. A clock advanced past a pinned
+  leaf-pinned mode. A clock set back before a pinned
   certificate's expiry could cause strike to accept an
   otherwise-correctly-pinned but revoked-then-expired certificate.
 - **Ephemeral CA validity windows.** strike issues short-lived

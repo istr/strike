@@ -861,8 +861,10 @@ func validateTrustAnchors(p *Lane) error {
 // properties a root must have. The checks are ordered so each negative reports
 // the property it actually violates: a CA:FALSE certificate would otherwise
 // fail the signature check first, on a constraint violation rather than on the
-// constraint itself. In leaf mode a parseable certificate is enough -- the
-// comparison at dial time is over bytes and asks nothing of the content.
+// constraint itself. In leaf mode a parseable certificate is enough here: the
+// validity window, the name and the key usage are checked at dial time, where
+// the clock and the dialed name are known, and the presented leaf must equal
+// the anchor byte for byte (ADR-056, amendment 2026-12-13).
 func checkTrustAnchor(c endpoint.Certificate, where string) error {
 	cert, err := c.Parse()
 	if err != nil {

@@ -12,8 +12,10 @@ package endpoint
 import "github.com/istr/strike/contract/primitive"
 
 // #CertificateMode is how a declared certificate binds. rootca installs it as
-// the sole root of a verified chain; leaf compares it byte for byte against
-// the leaf the peer presents and enters no pool.
+// the sole root of a verified chain. leaf installs it as the sole root as well
+// and requires the leaf the peer presents to equal it byte for byte, so the
+// validity window, the name and the key usage are checked in both modes
+// (ADR-056, amendment 2026-12-13).
 #CertificateMode: "rootca" | "leaf"
 
 // #Certificate is the TLS server-trust anchor: the certificate a peer is

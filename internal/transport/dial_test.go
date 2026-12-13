@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -41,15 +42,17 @@ func drainConn(c net.Conn) {
 	}
 }
 
-// testCertPair generates a self-signed ECDSA P-256 cert valid
-// for the given hosts (DNS names and/or IPs). Returns the cert
-// and the leaf-mode anchor that pins it.
+// testCertPair mints a valid self-signed server certificate for the given
+// hosts (DNS names and/or IPs) and the leaf-mode anchor that pins it.
 func testCertPair(t *testing.T, hosts ...string) (*tls.Certificate, endpoint.Certificate) {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
+	tmpl := leafTemplate(hosts...)
+	return mintLeaf(t, &tmpl)
+}
+
+// leafTemplate is a server certificate for the given hosts, valid for an hour
+// to either side.
+func leafTemplate(hosts ...string) x509.Certificate {
 	tmpl := x509.Certificate{
 		SerialNumber:          big.NewInt(1),
 		Subject:               pkix.Name{CommonName: "strike-test"},
@@ -66,15 +69,23 @@ func testCertPair(t *testing.T, hosts ...string) (*tls.Certificate, endpoint.Cer
 			tmpl.DNSNames = append(tmpl.DNSNames, h)
 		}
 	}
-	certDER, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
+	return tmpl
+}
+
+// mintLeaf self-signs tmpl and returns the certificate and the leaf-mode
+// anchor that pins it.
+func mintLeaf(t *testing.T, tmpl *x509.Certificate) (*tls.Certificate, endpoint.Certificate) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	certDER, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
 		t.Fatalf("create cert: %v", err)
 	}
-	tlsCert := tls.Certificate{
-		Certificate: [][]byte{certDER},
-		PrivateKey:  key,
-	}
-	return &tlsCert, endpoint.CertificateFromDER(certDER, endpoint.CertificateModeLeaf)
+	return &tls.Certificate{Certificate: [][]byte{certDER}, PrivateKey: key},
+		endpoint.CertificateFromDER(certDER, endpoint.CertificateModeLeaf)
 }
 
 // testCAAndServerCert generates a test CA and a server cert
@@ -242,23 +253,62 @@ func TestDialResolved_RejectsUnusableArguments(t *testing.T) {
 	}
 }
 
-func TestDialResolved_LeafMismatch(t *testing.T) {
-	cert, _ := testCertPair(t, "127.0.0.1")
+// TestDialResolved_LeafRejects pins what leaf mode checks: the exact
+// certificate, its validity window, the name it is dialed under and its key
+// usage.
+func TestDialResolved_LeafRejects(t *testing.T) {
+	valid := leafTemplate("127.0.0.1")
+	expired := leafTemplate("127.0.0.1")
+	expired.NotBefore, expired.NotAfter = clock.Wall().Add(-2*clock.Hour), clock.Wall().Add(-clock.Hour)
+	notYet := leafTemplate("127.0.0.1")
+	notYet.NotBefore, notYet.NotAfter = clock.Wall().Add(clock.Hour), clock.Wall().Add(2*clock.Hour)
+	clientOnly := leafTemplate("127.0.0.1")
+	clientOnly.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+	_, other := testCertPair(t, "127.0.0.1")
+	tests := []struct {
+		pin     *endpoint.Certificate
+		name    string
+		wantErr string
+		tmpl    x509.Certificate
+	}{
+		{name: "another certificate is pinned", tmpl: valid, pin: &other, wantErr: "signed by unknown authority"},
+		{name: "expired", tmpl: expired, wantErr: "expired or is not yet valid"},
+		{name: "not yet valid", tmpl: notYet, wantErr: "expired or is not yet valid"},
+		{name: "another name", tmpl: leafTemplate("peer.example"), wantErr: "cannot validate certificate for 127.0.0.1"},
+		{name: "client usage only", tmpl: clientOnly, wantErr: "incompatible key usage"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cert, trust := mintLeaf(t, &tt.tmpl)
+			if tt.pin != nil {
+				trust = *tt.pin
+			}
+			dialWantErr(t, cert, trust, tt.wantErr)
+		})
+	}
+}
+
+// TestDialResolved_LeafAnchorIsNoRoot pins a CA certificate as a leaf: a
+// server certificate that CA issued chains to it and is still rejected.
+func TestDialResolved_LeafAnchorIsNoRoot(t *testing.T) {
+	cert, trust := testCAAndServerCert(t, "127.0.0.1")
+	trust.Mode = endpoint.CertificateModeLeaf
+	dialWantErr(t, cert, trust, "does not match the declared leaf anchor")
+}
+
+// dialWantErr dials a server that presents cert and fails unless the dial
+// fails with an error containing want.
+func dialWantErr(t *testing.T, cert *tls.Certificate, trust endpoint.Certificate, want string) {
+	t.Helper()
 	dst := startTLSServer(t, &tls.Config{
 		Certificates: []tls.Certificate{*cert},
 		MinVersion:   tls.VersionTLS13,
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
 	defer cancel()
-	// A leaf anchor over a different certificate: the server presents the
-	// first, the declaration pins the second.
-	_, trust := testCertPair(t, "127.0.0.1")
 	_, err := transport.DialResolved(ctx, dst, "127.0.0.1", trust)
-	if err == nil {
-		t.Fatal("expected leaf mismatch error, got nil")
-	}
-	if !strings.Contains(err.Error(), "does not match the declared leaf anchor") {
-		t.Errorf("error %q must report the leaf mismatch", err)
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want an error containing %q", err, want)
 	}
 }
 
@@ -333,16 +383,19 @@ func TestDialResolved_RootCAWrongName(t *testing.T) {
 	}
 }
 
-func TestDialResolved_TLS12Accepted(t *testing.T) {
+// TestDialResolved_OffersTLS12Floor reads the ClientHello a peer receives: it
+// offers TLS 1.3 and 1.2 and nothing below.
+func TestDialResolved_OffersTLS12Floor(t *testing.T) {
 	cert, trust := testCertPair(t, "127.0.0.1")
-	// A TLS 1.2-only server must handshake successfully now that
-	// the floor is 1.2.
-	serverCfg := &tls.Config{
+	offered := make(chan []uint16, 1)
+	dst := startTLSServer(t, &tls.Config{
 		Certificates: []tls.Certificate{*cert},
 		MinVersion:   tls.VersionTLS12,
-	}
-	serverCfg.MaxVersion = tls.VersionTLS12
-	dst := startTLSServer(t, serverCfg)
+		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			offered <- hello.SupportedVersions
+			return nil, nil
+		},
+	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
 	defer cancel()
 	conn, err := transport.DialResolved(ctx, dst, "127.0.0.1", trust)
@@ -350,25 +403,8 @@ func TestDialResolved_TLS12Accepted(t *testing.T) {
 		t.Fatalf("DialResolved: %v", err)
 	}
 	defer closer.Warn(conn.Conn(), "test verified conn")
-	if conn.Identity().TLSVersion != tls.VersionTLS12 {
-		t.Errorf("TLSVersion = 0x%x, want 0x%x (TLS 1.2)", conn.Identity().TLSVersion, tls.VersionTLS12)
-	}
-}
-
-func TestDialResolved_TLS11Rejected(t *testing.T) {
-	cert, trust := testCertPair(t, "127.0.0.1")
-	// A TLS 1.1-only server must be rejected: below the floor.
-	serverCfg := &tls.Config{
-		Certificates: []tls.Certificate{*cert},
-	}
-	serverCfg.MinVersion = tls.VersionTLS10
-	serverCfg.MaxVersion = tls.VersionTLS11
-	dst := startTLSServer(t, serverCfg)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
-	defer cancel()
-	_, err := transport.DialResolved(ctx, dst, "127.0.0.1", trust)
-	if err == nil {
-		t.Fatal("expected handshake failure due to TLS version, got nil")
+	if got, want := <-offered, []uint16{tls.VersionTLS13, tls.VersionTLS12}; !slices.Equal(got, want) {
+		t.Errorf("offered versions = %x, want %x", got, want)
 	}
 }
 

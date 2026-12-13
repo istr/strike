@@ -30,10 +30,11 @@ import (
 // readFixture is a registry that redirects reads to a storage host, and the
 // image a test reads from it. Both serve over TLS with the one httptest
 // certificate; a plaintext writer on the same store pushes the image. The
-// storage is addressed by a name under the reserved .test TLD, which the
-// hermetic resolver answers with the loopback: go-containerregistry refuses a
-// token realm on a loopback address before it sends a request, so only a name
-// lets a realm on the storage reach the read policy.
+// storage is addressed by a name under the reserved example.com, which the
+// httptest certificate covers and the hermetic resolver answers with the
+// loopback: go-containerregistry refuses a token realm on a loopback address
+// before it sends a request, so only a name lets a realm on the storage reach
+// the read policy.
 type readFixture struct {
 	trust    endpoint.Certificate
 	registry string
@@ -102,7 +103,7 @@ func newReadFixture(t *testing.T, behavior string) readFixture {
 	if err != nil {
 		t.Fatalf("parse storage url: %v", err)
 	}
-	storageAuth := "storage.test:" + su.Port()
+	storageAuth := "storage.example.com:" + su.Port()
 	reg := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if behavior == realmOnStorage {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="https://`+storageAuth+`/token",service="test"`)

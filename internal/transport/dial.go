@@ -110,33 +110,28 @@ func (c *VerifiedConn) Conn() net.Conn {
 // whenever the peer supports it. No caller-facing options; the
 // returned config is wired for exactly the trust mode declared.
 //
-// In leaf mode: standard chain verification is bypassed
-// (InsecureSkipVerify=true) and replaced with a byte comparison
-// against the declared certificate. This is the only path in
-// strike code that sets InsecureSkipVerify=true; the
-// VerifyPeerCertificate callback is what actually enforces
-// trust.
-//
-// In rootca mode: the declared certificate is installed as the
-// sole root. Standard chain verification applies.
+// The declared certificate is the sole root in both modes, so Go checks the
+// validity window, the server name and the key usage in both. In leaf mode
+// the presented leaf must also equal the declared certificate byte for byte:
+// a certificate the declared one issued is rejected. Leaf mode relies on Go
+// accepting a certificate that is itself in the root pool; if Go stops doing
+// so, the handshake fails (ADR-056, amendment 2026-12-13).
 func BuildTLSConfig(trust endpoint.Certificate) (*tls.Config, error) {
-	config := &tls.Config{
-		MinVersion:   tls.VersionTLS12,
-		CipherSuites: bsiTLS12CipherSuites,
-	}
 	anchor, err := trust.Parse()
 	if err != nil {
 		return nil, fmt.Errorf("transport: %w", err)
 	}
+	pool := x509.NewCertPool()
+	pool.AddCert(anchor)
+	config := &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		CipherSuites: bsiTLS12CipherSuites,
+		RootCAs:      pool,
+	}
 	switch trust.Mode {
 	case endpoint.CertificateModeLeaf:
-		config.InsecureSkipVerify = true
-		config.VerifyPeerCertificate = makeLeafVerifier(anchor.Raw)
-		config.VerifyConnection = makeConnectionLeafVerifier(anchor.Raw)
+		config.VerifyConnection = makeLeafVerifier(anchor.Raw)
 	case endpoint.CertificateModeRootca:
-		pool := x509.NewCertPool()
-		pool.AddCert(anchor)
-		config.RootCAs = pool
 	default:
 		return nil, fmt.Errorf("transport: unknown trust mode: %q", trust.Mode)
 	}
@@ -200,33 +195,14 @@ func dialVerified(ctx context.Context, dst netip.AddrPort, serverName primitive.
 	return &VerifiedConn{conn: conn, identity: identity}, nil
 }
 
-// makeLeafVerifier returns a VerifyPeerCertificate callback that
-// succeeds iff the leaf certificate's DER bytes equal the
-// declared anchor's.
-func makeLeafVerifier(expected []byte) func([][]byte, [][]*x509.Certificate) error {
-	return func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
-		if len(rawCerts) == 0 {
-			return errors.New("transport: no peer certificate presented")
-		}
-		if !bytes.Equal(rawCerts[0], expected) {
-			return errors.New("transport: peer certificate does not match the declared leaf anchor")
-		}
-		return nil
-	}
-}
-
-// makeConnectionLeafVerifier returns a VerifyConnection callback
-// that re-checks the leaf on resumed sessions.
-// VerifyPeerCertificate is not called for resumed connections
-// (the raw certs are not re-sent); VerifyConnection receives the
-// cached peer certificates and closes the gap.
-func makeConnectionLeafVerifier(expected []byte) func(tls.ConnectionState) error {
+// makeLeafVerifier returns a VerifyConnection callback that succeeds iff the
+// leaf certificate's DER bytes equal the declared anchor's. Go calls it on
+// every connection, resumed ones included, once its own verification has
+// passed.
+func makeLeafVerifier(expected []byte) func(tls.ConnectionState) error {
 	return func(state tls.ConnectionState) error {
-		if len(state.PeerCertificates) == 0 {
-			return errors.New("transport: no peer certificate in connection state")
-		}
-		if !bytes.Equal(state.PeerCertificates[0].Raw, expected) {
-			return errors.New("transport: peer certificate does not match the declared leaf anchor (resumed)")
+		if len(state.PeerCertificates) == 0 || !bytes.Equal(state.PeerCertificates[0].Raw, expected) {
+			return errors.New("transport: peer certificate does not match the declared leaf anchor")
 		}
 		return nil
 	}

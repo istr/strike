@@ -336,3 +336,57 @@ shape needs no discriminator dispatch. And an optional field emits
 `omitempty`, so a Go zero value would vanish silently at serialization, where
 a required-with-default field serializes an empty string and fails
 `deploy.ValidateAttestation` loudly.
+
+## Amendment 2026-12-13 -- leaf mode is verified by Go and still compared byte for byte
+
+The
+[executor-lane security report](research/REPORT-security-core-and-verification-af95dfe-executor-lane.md)
+at `af95dfe` (defect D3), and a measurement on 2026-12-13, showed what D5
+left out. The declared `leaf` certificate entered no root pool and the
+dial set `InsecureSkipVerify`, so the byte comparison was the only check:
+a pinned certificate that had expired, that was not valid yet, that was
+issued for another name or for client use only was accepted. The
+Consequences sentence "A `leaf` anchor expires with the leaf" was not
+implemented, and gosec reports the setting as G402.
+
+**D5 is therefore read as follows.** `leaf` remains an exact comparison,
+and it is no longer the only check. The declared certificate is the sole
+root of the pool in both modes, so Go verifies its validity window against
+the host clock, the name the dial verifies against, and that its extended
+key usage, if it states one, permits server authentication. A
+`VerifyConnection` callback then requires the presented leaf to equal the
+declared certificate byte for byte; Go calls it on every connection,
+resumed ones included, once its own verification has passed. No
+production code sets `InsecureSkipVerify`.
+
+The byte comparison stays because the pool alone is broader than the pin:
+a CA certificate declared in `leaf` mode would otherwise admit every
+certificate it issued.
+
+**What the path now depends on.** D5 kept the `leaf` path independent of
+the Go behavior D4 names. It now depends on a neighboring one: Go accepts
+a certificate that is itself in the root pool as a chain of one, without
+a signature or CA check. If Go stops doing so, a `leaf` dial fails; the
+dependency cannot widen what is accepted, because the byte comparison
+runs after it. D4 is unchanged: `rootca` still requires a self-signed CA
+certificate.
+
+**Consequences.** A lane that pins an expired certificate, or one that
+does not cover the dialed name or does not permit server authentication,
+stops working; the rotation sentence of the Consequences holds from here
+on. D7 is unchanged: validation requires only that a `leaf` anchor
+parses, and these checks run at dial time, where the clock and the dialed
+name are known. The amendment concerns the TLS dial; the approver
+certificate of [ADR-057](ADR-057-release-authorization-two-signatures.md),
+declared in the same shape, is no TLS anchor and is not touched.
+
+**Options considered.**
+
+- Correct the documents and keep the code. Rejected: expired and wrongly
+  named pins stay accepted, and G402 needs a permanent suppression.
+- Keep `InsecureSkipVerify` and check the validity window in the callback,
+  as the security report sketched. Rejected: the name stays unchecked, and
+  the tree keeps a reimplementation of checks Go already makes.
+- Suppress the finding. Rejected: it hides a real defect.
+- Remove `leaf` mode. Rejected: a contract change, and leaf pinning is the
+  answer to a compromised CA.

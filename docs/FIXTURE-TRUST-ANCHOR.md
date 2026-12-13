@@ -65,8 +65,9 @@ Recompute one with `printf '%s' '<the one-line value>' | sha256sum`.
 ## 1. The anchor -- self-signed, CA:TRUE
 
 The trust anchor every valid fixture declares. Under `mode: rootca` it is
-installed as the sole root; under `mode: leaf` it would be compared byte for
-byte, though no fixture does that with this one.
+installed as the sole root; under `mode: leaf` it would be the sole root as
+well and also compared byte for byte, though no fixture does that with this
+one.
 
 ```
 MIIBuzCCAWGgAwIBAgIBATAKBggqhkjOPQQDAjBEMR0wGwYDVQQKDBRzdHJpa2UgdGVzdCBtYXRlcmlhbDEjMCEGA1UEAwwac3RyaWtlIGZpeHR1cmUgdGVzdCBhbmNob3IwIBcNMjYwMTAxMDAwMDAwWhgPOTk5OTEyMzEyMzU5NTlaMEQxHTAbBgNVBAoMFHN0cmlrZSB0ZXN0IG1hdGVyaWFsMSMwIQYDVQQDDBpzdHJpa2UgZml4dHVyZSB0ZXN0IGFuY2hvcjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEIlSPiPt4L/teyjdERSxyoeVY+9b3O+XkjpMjLMRcWxbEzRDEy41bihcTnpSILImSVymTQl9BQZq36QpCpJQnKjQjBAMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMB0GA1UdDgQWBBRbcKeYF/ef9jfS9+PcRGwhCde71DAKBggqhkjOPQQDAgNIADBFAiEAgS0Tvd1/A38U+EpMiaA1GtTjXCX11rqbLgUQf5iRhhgCIDnuZnbVCpcQjNQLMsrhhzlFRTlAWOVNlS0apM4uHD/E
@@ -163,8 +164,9 @@ Certificate:
 ## 3. The leaf -- self-signed, CA:FALSE
 
 Two roles. Under `mode: rootca` it is rejected on its basic constraints. Under
-`mode: leaf` it is the positive fixture: an exact DER comparison in
-`VerifyPeerCertificate`, never entering a root pool (ADR-056 D5). Its
+`mode: leaf` it is the positive fixture: validation asks only that a leaf
+anchor parses, and at dial time it would be the sole root and compared byte for
+byte with the presented leaf (ADR-056, amendment 2026-12-13). Its
 subjectAltName names `fixture.invalid`, a name reserved by RFC 2606 that can
 never resolve.
 
