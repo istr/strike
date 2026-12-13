@@ -780,3 +780,37 @@ endpoint". Implemented by item-0049.
 > resolver survives unchanged and is carried structurally rather than by
 > a separate type: the resolver's anchor set stays a strict subset of a
 > peer's, expressed as a unification onto `mode: "rootca"`.
+
+## Amendment 2026-12-13 -- an observed peer is recorded per authority, not per connection
+
+The "Attestation surface" section records, per declared peer, the
+addresses its name resolved to and a record per upstream connection,
+with its timestamp, its destination IP and port and the identity it
+presented. The deploy attestation records an observed peer per authority
+instead, keyed by one canonical form of the authority for TLS peers, SSH
+peers and the push. It holds:
+
+- `resolved`, the addresses the DoT resolver returned for the peer's
+  host, and `dialed`, the addresses the control plane connected to, each
+  a non-empty list of IP addresses;
+- the set of identities that validated against the declared anchor: for
+  a TLS peer the fingerprint of its leaf certificate
+  ([ADR-030](ADR-030-controller-side-connection-recording.md), amendment
+  of 2026-12-13), for an SSH peer the fingerprint of its host key and
+  the key's type.
+
+Each is the union over every connection to that authority in the run,
+deduplicated and written in one stated order
+([ADR-052](ADR-052-execution-is-completely-lock-free.md), amendment of
+2026-12-13). Two connections that present different identities, each
+valid against the anchor, record both; neither is a conflict. The
+connection itself -- its time, its order and how often it was made --
+is not recorded in the sealed layer; the raw records of the capsule hold
+it until the deploy folds them. A verifier learns where a run resolved
+and dialed and which identities it accepted, not when or how often.
+
+**Supersedes, in "Attestation surface":** "`resolved_to`: IP addresses
+the FQDN resolved to during this run" and "`connections`: per upstream
+connection", with the items below it, are read as: "per authority, the
+resolved and the dialed addresses and the set of validated identities,
+each the union over the run's connections".

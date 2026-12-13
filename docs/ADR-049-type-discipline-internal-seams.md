@@ -579,3 +579,35 @@ date:
   `--identity`, `--issuer`, the sources `--registry-token` and
   `--registry-ca` name, the lane `--lane` names and the subject reference,
   and it refuses flags that select no mode or two.
+
+## Amendment 2026-12-13 -- the sites of contract/attest come under the rules
+
+The amendments of 2026-11-14 and 2026-11-20 leave each site of
+`contract/attest` that does not hold the rules as a deferral the lint
+names field by field, because the package is frozen for the beta line
+and changes only as a ratified freeze event. Measured on 2026-11-22, the
+package holds 50 such sites. They come under the rules in one freeze
+event, the one that embeds the shared observed TLS server identity
+([ADR-030](ADR-030-controller-side-connection-recording.md), amendment
+of 2026-12-13), and afterwards the lint defers none of them.
+
+Applied in that freeze event:
+
+- A field with a defined empty case is optional and, when present, not
+  empty: the declared peers of the sealed layer and of the SLSA external
+  parameters, the sealed artifacts, the engine metadata, the provenance,
+  the resolved dependencies, the byproducts and the hashes of an
+  inclusion proof. The predicate of the engine-context statement and the
+  engine-dependent block are absent when nothing was attributed; when
+  present, each requires its peer attribution, a map of at least one
+  entry whose lists are non-empty.
+- The subject of each statement is a non-empty list; a deploy with
+  nothing to attest fails before it signs. The addresses an observed
+  peer resolved and dialed are non-empty lists of IP addresses.
+- A string that carries a name, a media type, a version, a TLS version,
+  a cipher suite or a checkpoint envelope is non-empty. A URI of a
+  resource and the id of the builder are `primitive.#URIReference`, a
+  digest map holds at least one entry, the resolver's host is an
+  authority and its fingerprint a digest, and the key type of an observed
+  SSH host key is one of the types such a key carries.
+- The build metadata of the SLSA run details goes: nothing sets it.

@@ -321,3 +321,43 @@ not a trust anchor for the content, which remains the digest pin.
 The decision of this ADR is unchanged: the registry connection identity
 contributes nothing to the trust chain and is not recorded. The deploy
 attestation gains no registry record, and its schema is untouched.
+
+## Amendment 2026-12-13 -- the observed TLS server identity is one definition, and the push identity is a set
+
+"Shared capture structure" keeps the engine record as it is, because it
+predates the shared capture type. From this date the server identity the
+control plane observes on a TLS connection is one definition of the
+contract, `endpoint.#ObservedTLSServer`, which holds the SHA-256
+fingerprint of the leaf certificate and nothing else. The observed
+identity of an HTTPS peer, the resolver record and the TLS identity of
+the engine each embed it. What a role records beyond it stays with that
+role: the negotiated TLS version and cipher suite with the resolver
+record; with the engine, how its certificate was trusted, the subject
+and issuer of its leaf and, for mTLS, the controller's client
+certificate. The engine record stays informational (ADR-012): its
+connection is outside the trust chain, and the shared definition gives
+none of its fields a weight it did not have.
+
+The resolver record types its fields as its siblings do. Its host is an
+authority, the authentication domain name and port the handshake
+verified; its fingerprint is a digest; its TLS version and cipher suite
+are non-empty strings.
+
+The note on ADR-051 at the top of this record says that the
+push-connection identity is captured first-wins. From this date the push
+records the validated identity of each connection it makes to the
+registry, and the observed peer of the push destination holds the set of
+them, as every observed peer does
+([ADR-028](ADR-028-step-container-egress-mediation.md), amendment of
+2026-12-13). The set is collected without a lock
+([ADR-052](ADR-052-execution-is-completely-lock-free.md), amendment of
+2026-12-13).
+
+**Supersedes, in "Shared capture structure":** "it stays as-is" is read
+as: "its observed server identity embeds `endpoint.#ObservedTLSServer`;
+its other fields stay as they are". **In the Consequences and the
+Implementation:** "The engine record is unchanged" and "Leave the engine
+record unchanged" are read the same way. **In the note on ADR-051:** "the
+push-connection identity is captured first-wins (ADR-052 D5)" is read
+as: "the identities of the push connections are recorded as a set
+(ADR-052, amendment of 2026-12-13)".

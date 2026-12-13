@@ -183,3 +183,40 @@ successor is tracked as owned follow-up work, not built speculatively.
 - **Runtime is attested.** Capture records keep their arrival order
   through a single owner; what enters the attestation is what one
   goroutine wrote, in the order it observed.
+
+## Amendment 2026-12-13 -- the statement fold does not depend on record order, and the push identity is a set
+
+D3 keeps the arrival order of the capture records "because the records
+enter the attestation", and the Principles say that what enters the
+attestation is what one goroutine wrote, in the order it observed. The
+[executor-lane security report](research/REPORT-security-core-and-verification-af95dfe-executor-lane.md)
+at `af95dfe` reproduced that the bytes of the sealed statement are then
+not a function of the run: the order of an observed peer's addresses
+followed map iteration and connection arrival, the lists of the peer
+attribution followed arrival, the resolved dependencies followed the
+order of the referrer listing, and 200 folds of the same observations
+gave two byte forms.
+
+From this date arrival order stays inside the raw records: a capture
+collection keeps the order its single owner observed, as D3 states. The
+fold that builds the signed statements from the records does not depend
+on that order. Every set-valued field it writes -- the addresses and the
+identities of an observed peer, every list of the peer attribution, the
+resolved dependencies -- is deduplicated and written in one stated
+order, and the same records in any order give the same bytes.
+
+D5 lists the push-connection identity as a first-wins capture. From this
+date the push records the validated identity of every connection it
+makes, and the observed peer of the push destination holds the set
+([ADR-028](ADR-028-step-container-egress-mediation.md), amendment of
+2026-12-13). The set is collected without a lock, under D1. The
+resolver-probe identity stays a first-wins capture.
+
+**Supersedes, in D3:** "Arrival order is preserved, because the records
+enter the attestation." is read as: "Arrival order is preserved inside
+the records; the statements built from them do not depend on it." **In
+D5:** "(resolver-probe identity, push-connection identity)" is read as:
+"(resolver-probe identity)". **In the Principles:** "what enters the
+attestation is what one goroutine wrote, in the order it observed" is
+read as: "what enters the attestation is what one goroutine wrote,
+folded in an order that does not depend on the order it observed".
