@@ -241,3 +241,50 @@ value".
 **Supersedes, in the amendment "inputs are complete, expectations are
 qualified" above:** "an explicit empty layer set" is read as: "no layer
 set, since the base has no layers".
+
+## Amendment 2026-12-13 -- strike repairs the export where JSON Schema reads it otherwise than CUE
+
+The amendment of 2026-11-22 records that the export of an embedding is not
+satisfiable and leaves the repair open. Measured on 2026-12-11 with `cue
+vet` as the reference, the defect is wider, and a second form of the
+export reads otherwise than CUE as well:
+
+- `cue export --out jsonschema` writes a field narrowed by conjunction,
+  as `endpoint.#DoT` narrows its `trust` to the `rootca` mode of
+  `#Certificate`, in the form it writes an embedding: an object closed
+  over its own properties beside a `$ref` to the definition it narrows.
+  The export of the lane rejected each measured lane that CUE accepts, at
+  the resolver's trust anchor, and the export of the attestation rejected
+  the valid engine identities of type `tls` and `mtls`.
+- A map made only of pattern constraints is written as
+  `patternProperties` without `additionalProperties`, which accepts every
+  key the patterns do not match, where CUE rejects it. The `secrets` map
+  of the lane is one.
+
+The post-processing of the amendment of 2026-11-20 repairs both, in the
+same `go generate ./contract` run, after it places the minima:
+
+- An object that holds a `$ref` to a definition of the export beside its
+  own `properties` or `additionalProperties` takes the properties and the
+  required fields of that definition, repaired first; a property both
+  declare becomes the `allOf` of the two schemas, and the `$ref` goes.
+- An object that holds `patternProperties` and no `additionalProperties`
+  is closed with `additionalProperties: false`.
+- A `$ref` of that form that the merge cannot carry fails the
+  generation: one outside the export, one that names no definition, and
+  one that names a definition holding a keyword other than `$comment`,
+  `additionalProperties`, `description`, `properties`, `required`,
+  `title` and `type`, or a type other than `object`.
+
+The repair is structural, and no JSON Schema validator joins the build.
+Measured on 2026-12-12 on a candidate of the repair, the exports agree
+with `cue vet` on the lane fixtures of the tests and on a set of
+attestations built from the vectors.
+
+**Supersedes, in the amendment of 2026-11-22:** "Until it is repaired, in
+the post-processing of the amendment of 2026-11-20 or in how the
+definitions are written:" is read as: "The post-processing repairs it
+(amendment of 2026-12-13). Whether a definition that restates the fields
+of another embeds it instead is a change of the contract, decided on its
+own; until then:". The two points below it stand, and the export of
+`#EngineTLS` and `#EngineMTLS` is repaired with the rest.
