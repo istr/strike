@@ -20,6 +20,18 @@ func validateAgainstDef(t *testing.T, data []byte, def string) {
 	}
 }
 
+// sealedResolver is a resolver record the contract accepts, which every sealed
+// attestation and every sealed statement carries.
+func sealedResolver() deploy.ResolverRecord {
+	return deploy.ResolverRecord{
+		Host:                  "one.one.one.one:853",
+		DialedIP:              "1.1.1.1",
+		ServerCertFingerprint: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+		TLSVersion:            "TLS 1.3",
+		CipherSuite:           "TLS_AES_128_GCM_SHA256",
+	}
+}
+
 func TestSLSAProvenanceStatement_Valid(t *testing.T) {
 	stmt := deploy.SLSAProvenanceStatement{
 		Type:          "https://in-toto.io/Statement/v1",
@@ -33,7 +45,7 @@ func TestSLSAProvenanceStatement_Valid(t *testing.T) {
 					LaneDigest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 					OIDC:       deploy.ProvenanceOIDC{Issuer: endpoint.MustParseURL("https://idp.example.com"), Identity: "strike@example.com"},
 					Peers:      map[primitive.Identifier][]endpoint.Endpoint{},
-					Resolver:   deploy.ResolverRecord{Host: "one.one.one.one:853", DialedIP: "1.1.1.1"},
+					Resolver:   sealedResolver(),
 				},
 			},
 			RunDetails: deploy.SLSARunDetails{Builder: deploy.SLSABuilder{ID: "https://istr.dev/strike", Version: deploy.SLSABuilderVersion{Strike: "1.2.3"}}},
@@ -70,7 +82,7 @@ func TestEngineContextStatement_Valid(t *testing.T) {
 		Type:          "https://in-toto.io/Statement/v1",
 		Subject:       []deploy.Subject{{Name: "image", Digest: &deploy.DigestSet{SHA256: "0000000000000000000000000000000000000000000000000000000000000000"}}},
 		PredicateType: "https://istr.dev/strike/predicates/engine-context/v1",
-		Predicate: deploy.EngineContextPredicate{
+		Predicate: &deploy.EngineContextPredicate{
 			PeerAttribution: map[primitive.Identifier][]endpoint.Authority{"build": {"git.example.com:22"}},
 		},
 	}

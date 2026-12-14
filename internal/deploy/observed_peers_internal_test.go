@@ -87,6 +87,7 @@ func TestCollectObservedPeers(t *testing.T) {
 			Upstream: &transport.ConnectionIdentity{
 				LeafFingerprint: tlsFP,
 				PeerAddress:     endpoint.MustParseAuthority("api.example.com:443"),
+				DialedAddr:      netip.MustParseAddrPort("93.184.216.34:443"),
 			},
 			Resolved: []netip.Addr{netip.MustParseAddr("93.184.216.34")},
 		}},
@@ -97,15 +98,13 @@ func TestCollectObservedPeers(t *testing.T) {
 			HostKeyFingerprint: sshFP,
 			HostKeyAlgo:        "ssh-ed25519",
 			Resolved:           []netip.Addr{netip.MustParseAddr("192.0.2.1")},
+			Dialed:             netip.MustParseAddr("192.0.2.1"),
 		}},
 	})
 
 	step := index["deploy-prod"]
 	d := &Deployer{DAG: dag, StepID: "deploy-prod"}
-	observed, attribution, err := d.collectObservedPeers(step, dag.CollectPeers(step.ID), state)
-	if err != nil {
-		t.Fatalf("collectObservedPeers: %v", err)
-	}
+	observed, attribution := d.collectObservedPeers(step, dag.CollectPeers(step.ID), state)
 	if len(observed) != 2 {
 		t.Fatalf("observed peer count = %d, want 2", len(observed))
 	}
@@ -114,9 +113,12 @@ func TestCollectObservedPeers(t *testing.T) {
 	if !ok {
 		t.Fatal("missing observed peer api.example.com:443")
 	}
-	tlsID, ok := tlsObs.Identity.(ObservedTLS)
+	if len(tlsObs.Identity) != 1 {
+		t.Fatalf("TLS identity count = %d, want 1", len(tlsObs.Identity))
+	}
+	tlsID, ok := tlsObs.Identity[0].(ObservedTLS)
 	if !ok {
-		t.Fatalf("identity type = %T, want ObservedTLS", tlsObs.Identity)
+		t.Fatalf("identity type = %T, want ObservedTLS", tlsObs.Identity[0])
 	}
 	if tlsID.ServerCertFingerprint != tlsFP {
 		t.Errorf("TLS fingerprint = %q, want %q", tlsID.ServerCertFingerprint, tlsFP)
@@ -124,20 +126,29 @@ func TestCollectObservedPeers(t *testing.T) {
 	if len(tlsObs.Resolved) == 0 {
 		t.Error("Resolved is empty for the TLS peer")
 	}
+	if len(tlsObs.Dialed) != 1 || tlsObs.Dialed[0] != "93.184.216.34" {
+		t.Errorf("TLS Dialed = %v, want [93.184.216.34]", tlsObs.Dialed)
+	}
 
 	sshObs, ok := observed["git.example.com:22"]
 	if !ok {
 		t.Fatal("missing observed peer git.example.com:22")
 	}
-	sshID, ok := sshObs.Identity.(ObservedSSH)
+	if len(sshObs.Identity) != 1 {
+		t.Fatalf("SSH identity count = %d, want 1", len(sshObs.Identity))
+	}
+	sshID, ok := sshObs.Identity[0].(ObservedSSH)
 	if !ok {
-		t.Fatalf("identity type = %T, want ObservedSSH", sshObs.Identity)
+		t.Fatalf("identity type = %T, want ObservedSSH", sshObs.Identity[0])
 	}
 	if sshID.HostKeyFingerprint != sshFP {
 		t.Errorf("SSH fingerprint = %q, want %q", sshID.HostKeyFingerprint, sshFP)
 	}
 	if sshID.HostKeyAlgo != "ssh-ed25519" {
 		t.Errorf("SSH algo = %q, want ssh-ed25519", sshID.HostKeyAlgo)
+	}
+	if len(sshObs.Dialed) != 1 || sshObs.Dialed[0] != "192.0.2.1" {
+		t.Errorf("SSH Dialed = %v, want [192.0.2.1]", sshObs.Dialed)
 	}
 
 	buildAttr, ok := attribution["build"]
@@ -171,24 +182,22 @@ func TestCollectObservedPeers_HonorsSSHPort(t *testing.T) {
 			HostKeyFingerprint: sshFP,
 			HostKeyAlgo:        "ssh-ed25519",
 			Resolved:           []netip.Addr{netip.MustParseAddr("192.0.2.1")},
+			Dialed:             netip.MustParseAddr("192.0.2.1"),
 		}},
 	})
 
 	step := index["deploy-prod"]
 	d := &Deployer{DAG: dag, StepID: "deploy-prod"}
-	observed, _, err := d.collectObservedPeers(step, dag.CollectPeers(step.ID), state)
-	if err != nil {
-		t.Fatalf("collectObservedPeers: %v", err)
-	}
+	observed, _ := d.collectObservedPeers(step, dag.CollectPeers(step.ID), state)
 	if _, ok := observed["git.example.com:2222"]; !ok {
 		t.Fatalf("observed keys = %v, want git.example.com:2222", observed)
 	}
 }
 
-// TestCollectObservedPeers_ConflictAborts asserts that the same endpoint
-// observed with two different validated identities is a conflict, not a
-// silent merge: the deploy is not attested.
-func TestCollectObservedPeers_ConflictAborts(t *testing.T) {
+// TestCollectObservedPeers_RecordsEveryIdentity asserts that the same endpoint
+// observed with two different validated identities records both, each once:
+// the observed peer holds the union of the identities over its connections.
+func TestCollectObservedPeers_RecordsEveryIdentity(t *testing.T) {
 	tlsPeer := endpoint.TLS{
 		Type:    "https",
 		Address: endpoint.MustParseAuthority("api.example.com:443"),
@@ -196,28 +205,26 @@ func TestCollectObservedPeers_ConflictAborts(t *testing.T) {
 	}
 	dag, index, state := observedPeersLane(t, []endpoint.Endpoint{tlsPeer})
 
-	conflicting := func(fp string) mediator.ConnectionRecord {
+	presenting := func(fp string) mediator.ConnectionRecord {
 		return mediator.ConnectionRecord{
 			Decision: mediator.DecisionAllowed,
 			SNI:      "api.example.com",
 			Upstream: &transport.ConnectionIdentity{
 				LeafFingerprint: primitive.DigestFromHex(strings.Repeat(fp, 64)),
 				PeerAddress:     endpoint.MustParseAuthority("api.example.com:443"),
+				DialedAddr:      netip.MustParseAddrPort("93.184.216.34:443"),
 			},
 			Resolved: []netip.Addr{netip.MustParseAddr("93.184.216.34")},
 		}
 	}
 	state.RecordNetwork("build", capsule.Records{
-		Connections: []mediator.ConnectionRecord{conflicting("b"), conflicting("d")},
+		Connections: []mediator.ConnectionRecord{presenting("b"), presenting("d"), presenting("b")},
 	})
 
 	step := index["deploy-prod"]
 	d := &Deployer{DAG: dag, StepID: "deploy-prod"}
-	_, _, err := d.collectObservedPeers(step, dag.CollectPeers(step.ID), state)
-	if err == nil {
-		t.Fatal("collectObservedPeers: expected a conflict error, got nil")
-	}
-	if !strings.Contains(err.Error(), "conflicting validated identities") {
-		t.Errorf("error = %q, want it to name conflicting validated identities", err.Error())
+	observed, _ := d.collectObservedPeers(step, dag.CollectPeers(step.ID), state)
+	if got := len(observed["api.example.com:443"].Identity); got != 2 {
+		t.Errorf("identity count = %d, want 2", got)
 	}
 }

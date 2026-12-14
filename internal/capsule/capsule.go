@@ -489,6 +489,7 @@ func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, to
 	}
 	rec.Resolved = addrs
 	dst := netip.AddrPortFrom(addrs[0], fwd.port)
+	rec.Dialed = dst.Addr()
 
 	agentConn, aErr := transport.DialUnixSocket(ctx, c.agentSock)
 	if aErr != nil {

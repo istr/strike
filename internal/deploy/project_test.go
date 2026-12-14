@@ -30,7 +30,7 @@ func TestProjectStatements(t *testing.T) {
 			Peers:    map[primitive.Identifier][]endpoint.Endpoint{},
 			Engine:   endpoint.EngineTLS{Type: "tls", CATrustType: "pinned", ServerCertFingerprint: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
 		},
-		EngineDependent: deploy.EngineDependent{
+		EngineDependent: &deploy.EngineDependent{
 			PeerAttribution: map[primitive.Identifier][]endpoint.Authority{"build": {"git.example.com:22"}},
 		},
 		Informational: &deploy.Informational{
@@ -116,16 +116,19 @@ func TestProjectStatementsPushed(t *testing.T) {
 				"image": {Digest: "sha256:" + producedImage, SBOM: &record.SBOMSet{CycloneDX: "sha256:" + imageDocument}},
 			},
 			Pushed:   &deploy.PushedArtifact{Registry: "registry.example.com", Repository: "demo/app", Digest: "sha256:" + pushed},
-			Resolver: deploy.ResolverRecord{Host: "one.one.one.one:853", DialedIP: "1.1.1.1"},
+			Resolver: sealedResolver(),
 			Peers:    map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 	}
 	oidc := lane.OIDCConfig{Issuer: endpoint.MustParseURL("https://idp.example.com"), Identity: "deployer@example.com"}
 	base := []deploy.ResourceDescriptor{{Name: "base", Digest: &deploy.DigestSet{SHA256: baseStatement}}}
 
-	slsa, _, _, err := deploy.ProjectStatements(att, oidc, base, "image")
+	slsa, engineCtx, _, err := deploy.ProjectStatements(att, oidc, base, "image")
 	if err != nil {
 		t.Fatalf("ProjectStatements: %v", err)
+	}
+	if engineCtx.Predicate != nil {
+		t.Errorf("engine-context predicate = %+v, want none when nothing was attributed", engineCtx.Predicate)
 	}
 
 	if len(slsa.Subject) != 1 || slsa.Subject[0].Name != "demo/app" || slsa.Subject[0].Digest.SHA256 != pushed {

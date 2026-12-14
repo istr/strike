@@ -1,0 +1,86 @@
+{
+  "boundary": "ValidateAttestation",
+  "description": "valid attestation with observed peers and their peer attribution",
+  "expected": {
+    "valid": true
+  },
+  "inputs": {
+    "attestation": {
+      "engineDependent": {
+        "peerAttribution": {
+          "build": [
+            "api.example.com:443"
+          ],
+          "clone": [
+            "git.example.com:22"
+          ]
+        }
+      },
+      "informational": {
+        "postStateDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "preStateDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "timestamp": "2024-01-01T00:00:00Z"
+      },
+      "sealed": {
+        "artifacts": {
+          "app": {
+            "digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        "laneDigest": "sha256:def456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0",
+        "laneId": "test-lane",
+        "observedPeers": {
+          "api.example.com:443": {
+            "dialed": [
+              "93.184.216.34"
+            ],
+            "identity": [
+              {
+                "serverCertFingerprint": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "type": "https"
+              }
+            ],
+            "resolved": [
+              "93.184.216.34"
+            ]
+          },
+          "git.example.com:22": {
+            "dialed": [
+              "192.0.2.1"
+            ],
+            "identity": [
+              {
+                "hostKeyAlgo": "ssh-ed25519",
+                "hostKeyFingerprint": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "type": "ssh"
+              }
+            ],
+            "resolved": [
+              "192.0.2.1",
+              "192.0.2.2"
+            ]
+          }
+        },
+        "peers": {
+          "build": [
+            {
+              "host": "api.example.com",
+              "trust": {
+                "cert": "MIIBuzCCAWGgAwIBAgIBATAKBggqhkjOPQQDAjBEMR0wGwYDVQQKDBRzdHJpa2UgdGVzdCBtYXRlcmlhbDEjMCEGA1UEAwwac3RyaWtlIGZpeHR1cmUgdGVzdCBhbmNob3IwIBcNMjYwMTAxMDAwMDAwWhgPOTk5OTEyMzEyMzU5NTlaMEQxHTAbBgNVBAoMFHN0cmlrZSB0ZXN0IG1hdGVyaWFsMSMwIQYDVQQDDBpzdHJpa2UgZml4dHVyZSB0ZXN0IGFuY2hvcjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEIlSPiPt4L/teyjdERSxyoeVY+9b3O+XkjpMjLMRcWxbEzRDEy41bihcTnpSILImSVymTQl9BQZq36QpCpJQnKjQjBAMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMB0GA1UdDgQWBBRbcKeYF/ef9jfS9+PcRGwhCde71DAKBggqhkjOPQQDAgNIADBFAiEAgS0Tvd1/A38U+EpMiaA1GtTjXCX11rqbLgUQf5iRhhgCIDnuZnbVCpcQjNQLMsrhhzlFRTlAWOVNlS0apM4uHD/E",
+                "mode": "rootca"
+              },
+              "type": "https"
+            }
+          ]
+        },
+        "resolver": {
+          "cipherSuite": "TLS_AES_128_GCM_SHA256",
+          "dialedIP": "1.1.1.1",
+          "host": "one.one.one.one:853",
+          "serverCertFingerprint": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "tlsVersion": "TLS 1.3"
+        }
+      }
+    }
+  }
+}

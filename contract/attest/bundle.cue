@@ -60,15 +60,15 @@ import "github.com/istr/strike/contract/primitive"
 	logIndex?: #Int64String
 	logId: {keyId: primitive.#Base64}
 	kindVersion: {
-		kind:    string
-		version: string
+		kind:    string & !=""
+		version: string & !=""
 	}
 	inclusionProof: {
 		logIndex?: #Int64String
 		rootHash:  primitive.#Base64
 		treeSize:  #Int64String
-		hashes?: [...primitive.#Base64]
-		checkpoint: {envelope: string}
+		hashes?: [primitive.#Base64, ...primitive.#Base64]
+		checkpoint: {envelope: string & !=""}
 	}
 	canonicalizedBody: primitive.#Base64
 }

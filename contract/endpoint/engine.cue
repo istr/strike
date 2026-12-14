@@ -26,12 +26,11 @@ import "github.com/istr/strike/contract/primitive"
 // EngineServerTLS is the observed engine server-cert identity shared by the tls
 // and mtls variants. Not a connection on its own (no discriminator).
 #EngineServerTLS: {
+	#ObservedTLSServer
+
 	// caTrustType is how the engine's server certificate was trusted:
 	// "pinned" (explicit CA) or "system" (OS trust store).
 	caTrustType: #CATrustType @go(CATrustType)
-	// serverCertFingerprint is sha256:<hex> of the engine's leaf cert,
-	// observed by CP during the TLS handshake.
-	serverCertFingerprint: primitive.#Digest
 	// serverCertSubject / serverCertIssuer are the Subject CN and Issuer CN
 	// of that leaf certificate, observed in the same handshake.
 	serverCertSubject?: string & !=""

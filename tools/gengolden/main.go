@@ -196,7 +196,7 @@ func syntheticAttestation(laneDigest primitive.Digest, doc []byte) *deploy.Attes
 			LaneDigest: laneDigest,
 			Peers:      map[primitive.Identifier][]endpoint.Endpoint{},
 		},
-		EngineDependent: deploy.EngineDependent{
+		EngineDependent: &deploy.EngineDependent{
 			PeerAttribution: map[primitive.Identifier][]endpoint.Authority{"deploy": {"registry.example:443"}},
 		},
 		Informational: &deploy.Informational{

@@ -61,46 +61,49 @@ func (o ObservedSSH) IdentityType() endpoint.CarriageType { return o.Type }
 // IdentityType implements ObservedIdentity.
 func (o ObservedTLS) IdentityType() endpoint.CarriageType { return o.Type }
 
-// UnmarshalJSON decodes an ObservedPeer, dispatching the identity union on its
-// "type" discriminator. Mirrors UnmarshalEndpoint; the dispatch is kept inline
-// because it has a single caller.
+// UnmarshalJSON decodes an ObservedPeer, dispatching each entry of the identity
+// list on its "type" discriminator. Mirrors UnmarshalEndpoint; the dispatch is
+// kept inline because it has a single caller.
 func (p *ObservedPeer) UnmarshalJSON(data []byte) error {
 	var aux struct {
-		Resolved []string        `json:"resolved"`
-		Identity json.RawMessage `json:"identity"`
+		Resolved []primitive.IP    `json:"resolved"`
+		Dialed   []primitive.IP    `json:"dialed"`
+		Identity []json.RawMessage `json:"identity"`
 	}
 	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
 	}
-	p.Resolved = aux.Resolved
-
-	if len(aux.Identity) == 0 || string(aux.Identity) == "null" {
+	if len(aux.Identity) == 0 {
 		return fmt.Errorf("observed peer missing identity")
 	}
-	var probe struct {
-		Type endpoint.CarriageType `json:"type"`
-	}
-	if err := json.Unmarshal(aux.Identity, &probe); err != nil {
-		return fmt.Errorf("observed identity: %w", err)
-	}
-	switch probe.Type {
-	case endpoint.CarriageTypeSsh:
-		var id ObservedSSH
-		if err := json.Unmarshal(aux.Identity, &id); err != nil {
-			return fmt.Errorf("decode ssh identity: %w", err)
+	ids := make([]ObservedIdentity, len(aux.Identity))
+	for i, raw := range aux.Identity {
+		var probe struct {
+			Type endpoint.CarriageType `json:"type"`
 		}
-		p.Identity = id
-	case endpoint.CarriageTypeHttps:
-		var id ObservedTLS
-		if err := json.Unmarshal(aux.Identity, &id); err != nil {
-			return fmt.Errorf("decode https identity: %w", err)
+		if err := json.Unmarshal(raw, &probe); err != nil {
+			return fmt.Errorf("observed identity[%d]: %w", i, err)
 		}
-		p.Identity = id
-	case "":
-		return fmt.Errorf("observed identity missing type discriminator")
-	default:
-		return fmt.Errorf("unknown observed identity type %q", probe.Type)
+		switch probe.Type {
+		case endpoint.CarriageTypeSsh:
+			var id ObservedSSH
+			if err := json.Unmarshal(raw, &id); err != nil {
+				return fmt.Errorf("decode ssh identity[%d]: %w", i, err)
+			}
+			ids[i] = id
+		case endpoint.CarriageTypeHttps:
+			var id ObservedTLS
+			if err := json.Unmarshal(raw, &id); err != nil {
+				return fmt.Errorf("decode https identity[%d]: %w", i, err)
+			}
+			ids[i] = id
+		case "":
+			return fmt.Errorf("observed identity[%d] missing type discriminator", i)
+		default:
+			return fmt.Errorf("unknown observed identity type %q", probe.Type)
+		}
 	}
+	p.Resolved, p.Dialed, p.Identity = aux.Resolved, aux.Dialed, ids
 	return nil
 }
 
@@ -214,17 +217,17 @@ type Deployer struct {
 // the fold it holds the declarations of the predecessors only.
 //
 // observedPeers is deduplicated per "host:port" with no step attribution
-// (sealed layer); a second observation of the same endpoint with a different
-// validated identity is a conflict and returns an error -- the deploy is not
-// attested. peerAttribution records, per step, the endpoints that step's
-// mediated connections reached (engine-dependent layer). Only DecisionAllowed
-// records are ingested; deploy units are HTTPS-only, so their own records yield
-// ObservedTLS.
+// (sealed layer): each peer holds the union, over every connection, of the
+// addresses it resolved and dialed and of the identities that validated
+// against its anchor (ADR-028, amendment 2026-12-13). peerAttribution records,
+// per step, the endpoints that step's mediated connections reached
+// (engine-dependent layer). Only DecisionAllowed records are ingested; deploy
+// units are HTTPS-only, so their own records yield ObservedTLS.
 func (d *Deployer) collectObservedPeers(
 	step *lane.Step,
 	declaredPeers map[primitive.Identifier][]endpoint.Endpoint,
 	state *lane.Runtime,
-) (map[endpoint.Authority]ObservedPeer, map[primitive.Identifier][]endpoint.Authority, error) {
+) (map[endpoint.Authority]ObservedPeer, map[primitive.Identifier][]endpoint.Authority) {
 	observed := map[endpoint.Authority]ObservedPeer{}
 	attribution := map[primitive.Identifier][]endpoint.Authority{}
 
@@ -233,39 +236,32 @@ func (d *Deployer) collectObservedPeers(
 	// the records of its own units live in ownRecords (folded below).
 	for stepID := range declaredPeers {
 		if recs, ok := state.Network(stepID); ok {
-			if err := ingestRecords(stepID, recs, observed, attribution); err != nil {
-				return nil, nil, err
-			}
+			ingestRecords(stepID, recs, observed, attribution)
 		}
 	}
 
 	// Deploy step's own units (method + captures): fold under the deploy step
 	// name (a1). Also fold the capture declared peers into declaredPeers.
 	for _, recs := range d.ownRecords {
-		if err := ingestRecords(step.ID, recs, observed, attribution); err != nil {
-			return nil, nil, err
-		}
+		ingestRecords(step.ID, recs, observed, attribution)
 	}
 	for _, sc := range step.Deploy.Captures() {
 		declaredPeers[step.ID] = append(declaredPeers[step.ID], sc.Peers...)
 	}
 
-	return observed, attribution, nil
+	return observed, attribution
 }
 
 // ingestRecords adds the allowed TLS and SSH connections from recs into
-// observed and attribution under stepKey. Returns an error on identity
-// conflict.
-func ingestRecords(stepKey primitive.Identifier, recs capsule.Records, observed map[endpoint.Authority]ObservedPeer, attribution map[primitive.Identifier][]endpoint.Authority) error {
+// observed and attribution under stepKey.
+func ingestRecords(stepKey primitive.Identifier, recs capsule.Records, observed map[endpoint.Authority]ObservedPeer, attribution map[primitive.Identifier][]endpoint.Authority) {
 	for _, c := range recs.Connections {
 		if c.Decision != mediator.DecisionAllowed || c.Upstream == nil {
 			continue
 		}
 		key := c.Upstream.PeerAddress.Authority()
 		id := ObservedTLS{Type: "https", ServerCertFingerprint: c.Upstream.LeafFingerprint}
-		if err := addObservedPeer(key, c.Resolved, id, observed); err != nil {
-			return err
-		}
+		addObservedPeer(key, c.Resolved, c.Upstream.DialedAddr.Addr(), id, observed)
 		attribution[stepKey] = appendUnique(attribution[stepKey], key)
 	}
 	for _, s := range recs.SSH {
@@ -274,59 +270,23 @@ func ingestRecords(stepKey primitive.Identifier, recs capsule.Records, observed 
 		}
 		sshPort := primitive.Port(s.Port)
 		key := endpoint.Address{Host: primitive.Host(s.Host), Port: &sshPort}.Authority()
-		id := ObservedSSH{Type: "ssh", HostKeyFingerprint: s.HostKeyFingerprint, HostKeyAlgo: s.HostKeyAlgo}
-		if err := addObservedPeer(key, s.Resolved, id, observed); err != nil {
-			return err
-		}
+		id := ObservedSSH{Type: "ssh", HostKeyFingerprint: s.HostKeyFingerprint, HostKeyAlgo: endpoint.HostKeyType(s.HostKeyAlgo)}
+		addObservedPeer(key, s.Resolved, s.Dialed, id, observed)
 		attribution[stepKey] = appendUnique(attribution[stepKey], key)
 	}
-	return nil
 }
 
-// addObservedPeer inserts or merges a peer observation into observed.
-// Returns an error if the same key was already observed with a different
-// validated identity.
-func addObservedPeer(key endpoint.Authority, resolved []netip.Addr, id ObservedIdentity, observed map[endpoint.Authority]ObservedPeer) error {
-	ips := make([]string, len(resolved))
-	for i, a := range resolved {
-		ips[i] = a.String()
+// addObservedPeer merges a peer observation into observed: the resolved
+// addresses, the dialed address and the validated identity each join the
+// union the peer already holds.
+func addObservedPeer(key endpoint.Authority, resolved []netip.Addr, dialed netip.Addr, id ObservedIdentity, observed map[endpoint.Authority]ObservedPeer) {
+	peer := observed[key]
+	for _, a := range resolved {
+		peer.Resolved = appendUnique(peer.Resolved, primitive.IPFromAddr(a))
 	}
-	existing, ok := observed[key]
-	if !ok {
-		observed[key] = ObservedPeer{Resolved: ips, Identity: id}
-		return nil
-	}
-	if !sameObservedIdentity(existing.Identity, id) {
-		return fmt.Errorf("observed peer %q has conflicting validated identities across steps", key)
-	}
-	existing.Resolved = unionStrings(existing.Resolved, ips)
-	observed[key] = existing
-	return nil
-}
-
-// sameObservedIdentity reports whether two observed identities are the same
-// validated peer identity (same discriminator and fingerprint material).
-func sameObservedIdentity(a, b ObservedIdentity) bool {
-	switch x := a.(type) {
-	case ObservedTLS:
-		y, ok := b.(ObservedTLS)
-		return ok && x.ServerCertFingerprint == y.ServerCertFingerprint
-	case ObservedSSH:
-		y, ok := b.(ObservedSSH)
-		return ok && x.HostKeyFingerprint == y.HostKeyFingerprint && x.HostKeyAlgo == y.HostKeyAlgo
-	default:
-		return false
-	}
-}
-
-// unionStrings returns the union of two string slices, order-stable on a then
-// the new entries of b.
-func unionStrings(a, b []string) []string {
-	out := a
-	for _, v := range b {
-		out = appendUnique(out, v)
-	}
-	return out
+	peer.Dialed = appendUnique(peer.Dialed, primitive.IPFromAddr(dialed))
+	peer.Identity = appendUnique(peer.Identity, id)
+	observed[key] = peer
 }
 
 // appendUnique appends v to s unless already present.
@@ -349,23 +309,18 @@ func (d *Deployer) buildAttestation(
 ) (*Attestation, error) {
 	engineConn, engineMeta := d.engineRecords()
 	declaredPeers := d.DAG.CollectPeers(step.ID)
-	observedPeers, peerAttribution, err := d.collectObservedPeers(step, declaredPeers, state)
-	if err != nil {
-		return nil, err
-	}
+	observedPeers, peerAttribution := d.collectObservedPeers(step, declaredPeers, state)
 	// The control-plane push connection is a sealed-layer observation of the
-	// declared registry target: the identity verified on the one permitted
-	// dial and the DoT answers it was dialed from enter the observed-peer set
-	// under the declared authority.
+	// declared registry target: the identity verified on the first permitted
+	// dial, the address it connected to, and the DoT answers of every push
+	// connection enter the observed-peer set under the declared authority.
 	// The pushed record is the registry-dereferenceable identity of the
 	// artifact; the artifact records carry the produced identity the export was
 	// checked against. Both are sealed, and their divergence is the attested
 	// record of the engine's export re-encoding (ADR-051 D4/D6, ADR-046).
 	var pushed *PushedArtifact
 	if push != nil {
-		if err := addObservedPeer(push.authority, push.resolved, push.observed, observedPeers); err != nil {
-			return nil, err
-		}
+		addObservedPeer(push.authority, push.resolved, push.dialed, push.observed, observedPeers)
 		pushed = &PushedArtifact{
 			Registry:   push.authority,
 			Repository: push.repository,
@@ -381,6 +336,13 @@ func (d *Deployer) buildAttestation(
 			artifactDigests[name] = art
 		}
 	}
+	// The engine-dependent layer is absent when no connection was attributed
+	// to a step, as for a registry deploy, whose push is no mediated
+	// connection.
+	var engineDependent *EngineDependent
+	if len(peerAttribution) > 0 {
+		engineDependent = &EngineDependent{PeerAttribution: peerAttribution}
+	}
 	return &Attestation{
 		Sealed: Sealed{
 			LaneID:        d.LaneID,
@@ -392,9 +354,7 @@ func (d *Deployer) buildAttestation(
 			Engine:        engineConn,
 			ObservedPeers: observedPeers,
 		},
-		EngineDependent: EngineDependent{
-			PeerAttribution: peerAttribution,
-		},
+		EngineDependent: engineDependent,
 		Informational: &Informational{
 			Timestamp:       primitive.Timestamp(started.Format(clock.RFC3339)),
 			EngineMetadata:  engineMeta,
@@ -736,14 +696,16 @@ func (d *Deployer) captureOne(ctx context.Context, sc lane.Capture) (captureSnap
 // after signing: the pushed manifest descriptor within the deploy target
 // repository (ADR-040 D3), the trust-anchored transport and the declared
 // credential every referrer write reuses, the validated push-connection
-// identity for Sealed.ObservedPeers, the name and the document of the image
-// arm, from which the SBOM statement is made (ADR-059 D2), and the SBOM
-// referrers already pushed, which the read-after-write confirms with the
-// statement bundles. Nil for deploy methods without a registry push.
+// identity and the address it dialed for Sealed.ObservedPeers, the name and
+// the document of the image arm, from which the SBOM statement is made
+// (ADR-059 D2), and the SBOM referrers already pushed, which the
+// read-after-write confirms with the statement bundles. Nil for deploy methods
+// without a registry push.
 type attachTarget struct {
 	subject    v1.Descriptor                           // pushed manifest descriptor (the referrer subject)
 	client     registryClient                          // trust-anchored transport and declared credential for referrer writes
 	observed   ObservedIdentity                        // validated push-connection identity (sealed layer)
+	dialed     netip.Addr                              // address the first validated push connection dialed
 	sboms      map[primitive.Identifier]record.SBOMSet // per-artifact SBOM document digests (ADR-051 D9)
 	ref        string                                  // deploy target repository (authority/name)
 	authority  endpoint.Authority                      // declared target authority (ObservedPeers key)
@@ -786,7 +748,8 @@ func sha256Sum(data []byte) []byte {
 }
 
 // engineRecords returns the sealed engine connection facts (CP-observed)
-// and the informational engine metadata (engine self-reports).
+// and the informational engine metadata (engine self-reports). The metadata is
+// nil when the engine reported no runtime.
 func (d *Deployer) engineRecords() (endpoint.Engine, *EngineMetadata) {
 	if d.EngineID == nil {
 		return nil, nil
@@ -815,12 +778,10 @@ func (d *Deployer) engineRecords() (endpoint.Engine, *EngineMetadata) {
 	default: // "unix"
 		conn = endpoint.EngineUnix{Type: c.Type}
 	}
-	meta := &EngineMetadata{}
-	if d.EngineID.Runtime != nil {
-		meta.Rootless = &d.EngineID.Runtime.Rootless
-		meta.Version = d.EngineID.Runtime.Version
+	if d.EngineID.Runtime == nil {
+		return conn, nil
 	}
-	return conn, meta
+	return conn, &EngineMetadata{Rootless: &d.EngineID.Runtime.Rootless, Version: d.EngineID.Runtime.Version}
 }
 
 // resolverRecord builds the ResolverRecord from the resolver identity the
@@ -833,9 +794,9 @@ func (d *Deployer) engineRecords() (endpoint.Engine, *EngineMetadata) {
 func (d *Deployer) resolverRecord() ResolverRecord {
 	id := d.Resolver.Observed
 	return ResolverRecord{
-		Host:                  string(id.PeerAddress.Authority()),
+		Host:                  id.PeerAddress.Authority(),
 		DialedIP:              primitive.IPFromAddr(id.DialedAddr.Addr()),
-		ServerCertFingerprint: id.LeafFingerprint.String(),
+		ServerCertFingerprint: id.LeafFingerprint,
 		TLSVersion:            tls.VersionName(id.TLSVersion),
 		CipherSuite:           tls.CipherSuiteName(id.CipherSuite),
 	}

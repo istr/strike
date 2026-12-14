@@ -36,6 +36,10 @@ import "github.com/istr/strike/contract/primitive"
 	cert: primitive.#Base64 @go(Cert)
 }
 
+// #HostKeyType is the type an SSH host key carries in its blob, as the
+// control plane observed it on the wire.
+#HostKeyType: "ssh-ed25519" | "ecdsa-sha2-nistp256" | "ssh-rsa"
+
 // #KeyType is an SSH host-key algorithm identifier.
 #KeyType: "ssh-ed25519" | "ecdsa-sha2-nistp256" |
 	"rsa-sha2-512" | "rsa-sha2-256"

@@ -21,7 +21,7 @@ const validBundleJSON = `{
         "logIndex": "3",
         "rootHash": "AA==",
         "treeSize": "4",
-        "hashes": [],
+        "hashes": ["AA=="],
         "checkpoint": {"envelope": "rekor.localhost"}
       },
       "canonicalizedBody": "AA=="
@@ -56,7 +56,7 @@ func TestValidateBundleJSON_Rejects(t *testing.T) {
       "logIndex": 3,
       "logId": {"keyId": "AA=="},
       "kindVersion": {"kind": "dsse", "version": "0.0.1"},
-      "inclusionProof": {"logIndex": "3", "rootHash": "AA==", "treeSize": "4", "hashes": [], "checkpoint": {"envelope": "x"}},
+      "inclusionProof": {"logIndex": "3", "rootHash": "AA==", "treeSize": "4", "hashes": ["AA=="], "checkpoint": {"envelope": "x"}},
       "canonicalizedBody": "AA=="
     }],
     "timestampVerificationData": {"rfc3161Timestamps": [{"signedTimestamp": "AA=="}]}
@@ -71,7 +71,7 @@ func TestValidateBundleJSON_Rejects(t *testing.T) {
       "logIndex": "3",
       "logId": {"keyId": "AA=="},
       "kindVersion": {"kind": "dsse", "version": "0.0.1"},
-      "inclusionProof": {"logIndex": "3", "rootHash": "AA==", "treeSize": "4", "hashes": []},
+      "inclusionProof": {"logIndex": "3", "rootHash": "AA==", "treeSize": "4", "hashes": ["AA=="]},
       "canonicalizedBody": "AA=="
     }],
     "timestampVerificationData": {"rfc3161Timestamps": [{"signedTimestamp": "AA=="}]}
@@ -86,7 +86,7 @@ func TestValidateBundleJSON_Rejects(t *testing.T) {
       "logIndex": "3",
       "logId": {"keyId": "AA=="},
       "kindVersion": {"kind": "dsse", "version": "0.0.1"},
-      "inclusionProof": {"logIndex": "3", "rootHash": "AA==", "treeSize": "4", "hashes": [], "checkpoint": {"envelope": "x"}},
+      "inclusionProof": {"logIndex": "3", "rootHash": "AA==", "treeSize": "4", "hashes": ["AA=="], "checkpoint": {"envelope": "x"}},
       "canonicalizedBody": "AA=="
     }],
     "timestampVerificationData": {"rfc3161Timestamps": [{"signedTimestamp": "AA=="}]}

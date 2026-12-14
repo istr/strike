@@ -62,12 +62,13 @@ const (
 // by tests that exercise captureOne or method execution.
 // probedResolver is the resolver observation a Deployer that seals an
 // attestation carries. Execute projects it into the sealed record, whose
-// dialedIP is a schema-constrained address literal, so a zero observation
-// would not validate.
+// dialedIP is a schema-constrained address literal and whose
+// serverCertFingerprint a digest, so a zero observation would not validate.
 func probedResolver() deploy.ResolverProbe {
 	return deploy.ResolverProbe{Observed: transport.ConnectionIdentity{
-		PeerAddress: endpoint.MustParseAuthority("one.one.one.one:853"),
-		DialedAddr:  netip.MustParseAddrPort("1.1.1.1:853"),
+		LeafFingerprint: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+		PeerAddress:     endpoint.MustParseAuthority("one.one.one.one:853"),
+		DialedAddr:      netip.MustParseAddrPort("1.1.1.1:853"),
 	}}
 }
 
@@ -519,9 +520,12 @@ func TestDeployerExecuteRegistryAttachesReferrers(t *testing.T) {
 	if !ok {
 		t.Fatalf("push target %q missing from Sealed.ObservedPeers", authority)
 	}
-	tlsID, ok := op.Identity.(deploy.ObservedTLS)
+	if len(op.Identity) != 1 {
+		t.Fatalf("push identities = %d, want 1", len(op.Identity))
+	}
+	tlsID, ok := op.Identity[0].(deploy.ObservedTLS)
 	if !ok {
-		t.Fatalf("push identity = %T, want deploy.ObservedTLS", op.Identity)
+		t.Fatalf("push identity = %T, want deploy.ObservedTLS", op.Identity[0])
 	}
 	if tlsID.ServerCertFingerprint != leafFP {
 		t.Errorf("push identity fingerprint = %s, want %s", tlsID.ServerCertFingerprint, leafFP)

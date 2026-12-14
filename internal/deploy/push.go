@@ -121,6 +121,7 @@ func (d *Deployer) executeRegistryDeploy(ctx context.Context, m lane.DeployRegis
 		subject:    subject,
 		client:     client,
 		observed:   ObservedTLS{Type: "https", ServerCertFingerprint: id.LeafFingerprint},
+		dialed:     id.DialedAddr.Addr(),
 		resolved:   resolved,
 		sboms:      sboms,
 		referrers:  slices.Concat([]v1.Descriptor{imageReferrer}, regionReferrers),

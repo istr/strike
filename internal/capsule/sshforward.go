@@ -35,17 +35,19 @@ type SSHTarget struct {
 // SSHConnectionRecord captures one SSH forward attempt for attestation.
 // strike does not terminate or inspect SSH; on the allowed path the record
 // carries the validated upstream host-key identity (the key the server
-// presented that matched the declared known_hosts anchor, ADR-024) and the
-// upstream IPs resolved for the peer. Identity fields are set only on
-// DecisionAllowed; a failed interaction aborts the run before notarization.
+// presented that matched the declared known_hosts anchor, ADR-024), the
+// upstream IPs resolved for the peer and the one dialed. Identity fields are
+// set only on DecisionAllowed; a failed interaction aborts the run before
+// notarization.
 type SSHConnectionRecord struct {
 	Time               clock.Time
+	Dialed             netip.Addr       // address the upstream dial connected to
 	Host               string           // declared upstream host (no port)
 	HostKeyFingerprint primitive.Digest // "sha256:<hex>" of the validated host key; set on DecisionAllowed
 	HostKeyAlgo        string           // host-key algorithm, e.g. "ssh-ed25519"; set on DecisionAllowed
 	Err                string
 	Decision           mediator.Decision
-	Resolved           []netip.Addr // upstream IPs from the DoT lookup; dialed addr is Resolved[0]
+	Resolved           []netip.Addr // upstream IPs from the DoT lookup
 	Port               uint16
 }
 

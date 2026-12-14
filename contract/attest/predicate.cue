@@ -26,6 +26,8 @@
 package attest
 
 import (
+	"struct"
+
 	"github.com/istr/strike/contract/endpoint"
 	"github.com/istr/strike/contract/primitive"
 	provenancepkg "github.com/istr/strike/contract/provenance"
@@ -50,11 +52,11 @@ import (
 // fields it uses; content and annotations are omitted deliberately (optional in
 // the spec, and an open annotations object would reintroduce a map).
 #ResourceDescriptor: {
-	name?:             string
-	uri?:              string     @go(URI)
-	digest?:           #DigestSet @go(Digest,optional=nillable)
-	mediaType?:        string
-	downloadLocation?: string
+	name?:             string & !=""
+	uri?:              primitive.#URIReference          @go(URI)
+	digest?:           #DigestSet & struct.MinFields(1) @go(Digest,type=*DigestSet)
+	mediaType?:        string & !=""
+	downloadLocation?: primitive.#URIReference
 }
 
 // #Subject is one in-toto statement subject: a deployed artifact. It is an
@@ -74,7 +76,7 @@ import (
 
 #SLSAProvenanceStatement: {
 	"_type": "https://in-toto.io/Statement/v1" @go(Type)
-	subject: [...#Subject]
+	subject: [#Subject, ...#Subject]
 	predicateType: "https://slsa.dev/provenance/v1"
 	predicate:     #SLSAProvenancePredicate
 }
@@ -87,7 +89,7 @@ import (
 #SLSABuildDefinition: {
 	buildType:          "https://istr.dev/strike/buildtypes/lane/v1"
 	externalParameters: #StrikeExternalParameters
-	resolvedDependencies?: [...#ResourceDescriptor]
+	resolvedDependencies?: [#ResourceDescriptor, ...#ResourceDescriptor]
 }
 
 // #StrikeExternalParameters occupies SLSA's open externalParameters slot with
@@ -99,12 +101,12 @@ import (
 	laneId:     primitive.#Identifier @go(LaneID)
 	laneDigest: primitive.#Digest
 	oidc:       #ProvenanceOIDC @go(OIDC)
-	peers: {
-		[ID=primitive.#Identifier]: [...endpoint.#Endpoint]
-	} @go(Peers,type=map[primitive.Identifier][]endpoint.Endpoint)
+	peers?: {
+		[ID=primitive.#Identifier]: [endpoint.#Endpoint, ...endpoint.#Endpoint]
+	} & struct.MinFields(1) @go(Peers,type=map[primitive.Identifier][]endpoint.Endpoint)
 	observedPeers?: {
 		[Endpoint=endpoint.#Authority]: #ObservedPeer
-	} @go(ObservedPeers,type=map[endpoint.Authority]ObservedPeer)
+	} & struct.MinFields(1) @go(ObservedPeers,type=map[endpoint.Authority]ObservedPeer)
 	resolver: #ResolverRecord
 	engine?:  endpoint.#Engine
 
@@ -126,11 +128,11 @@ import (
 // #SLSARunDetails.byproducts lists what the sealing act generated beside its
 // subject, sorted by name (ADR-059 D1): the produced identity of every
 // artifact, and every SBOM document of the deploy with its media type and the
-// sha256 of its bytes.
+// sha256 of its bytes. An element is a ResourceDescriptor in Go:
+// #ByproductName has no Go type, and its grammar is checked here.
 #SLSARunDetails: {
-	builder:   #SLSABuilder
-	metadata?: #SLSABuildMetadata @go(Metadata,optional=nillable)
-	byproducts?: [...#ResourceDescriptor & {name: #ByproductName}]
+	builder: #SLSABuilder
+	byproducts?: [#ResourceDescriptor & {name: #ByproductName}, ...#ResourceDescriptor & {name: #ByproductName}] @go(Byproducts,type=[]ResourceDescriptor)
 }
 
 // #ByproductName is the name grammar of a byproduct (ADR-059 D1). The bare
@@ -149,7 +151,7 @@ import (
 // defines it as an open map, which the no-map rule excludes, so it is a
 // closed struct with the one key.
 #SLSABuilder: {
-	id: string @go(ID)
+	id: primitive.#URIReference @go(ID)
 	// version names the strike that produced the statement.
 	version: #SLSABuilderVersion
 }
@@ -161,16 +163,6 @@ import (
 	strike: primitive.#SemVer
 }
 
-// #SLSABuildMetadata carries only reproducible fields. Wall-clock timestamps
-// are NOT placed in the sealed provenance: the RFC3161 TSA token is the trusted
-// time (ADR-040) and wall-clock is informational, and reproducibility
-// (byte-identical sealed output for byte-identical inputs) forbids a live clock
-// here. invocationId is present for parity, populated only with a reproducible
-// value if any.
-#SLSABuildMetadata: {
-	invocationId?: string @go(InvocationID)
-}
-
 // ---------------------------------------------------------------------------
 // Engine-dependent (Layer E): strike-defined engine-context statement.
 // predicateType https://istr.dev/strike/predicates/engine-context/v1
@@ -178,9 +170,9 @@ import (
 
 #EngineContextStatement: {
 	"_type": "https://in-toto.io/Statement/v1" @go(Type)
-	subject: [...#Subject]
+	subject: [#Subject, ...#Subject]
 	predicateType: "https://istr.dev/strike/predicates/engine-context/v1"
-	predicate:     #EngineContextPredicate
+	predicate?:    #EngineContextPredicate @go(Predicate,optional=nillable)
 }
 
 // #EngineContextPredicate carries the Layer-E claim only: the engine-asserted
@@ -191,9 +183,9 @@ import (
 // either -- it carries no trust claim and lives in the informational
 // statement.
 #EngineContextPredicate: {
-	peerAttribution?: {
-		[ID=primitive.#Identifier]: [...endpoint.#Authority]
-	} @go(PeerAttribution,type=map[primitive.Identifier][]endpoint.Authority)
+	peerAttribution: {
+		[ID=primitive.#Identifier]: [endpoint.#Authority, ...endpoint.#Authority]
+	} & struct.MinFields(1) @go(PeerAttribution,type=map[primitive.Identifier][]endpoint.Authority)
 }
 
 // ---------------------------------------------------------------------------
@@ -207,7 +199,7 @@ import (
 
 #InformationalStatement: {
 	"_type": "https://in-toto.io/Statement/v1" @go(Type)
-	subject: [...#Subject]
+	subject: [#Subject, ...#Subject]
 	predicateType: "https://istr.dev/strike/predicates/informational/v1"
 	predicate:     #InformationalPredicate
 }
@@ -229,14 +221,14 @@ import (
 	// provenance collects validated provenance records from transitive
 	// predecessor steps; each is container-written at step exit and
 	// engine-relayed. Recorded for audit and IoC, never gating.
-	provenance: [...provenancepkg.#Record]
+	provenance?: [provenancepkg.#Record, ...provenancepkg.#Record]
 
 	// engineMetadata is the engine's self-report about itself (version, rootless
 	// mode). It carries no trust claim -- the engine asserting facts about
 	// itself participates in no source-to-deploy claim -- so it is
 	// informational, not an engine-context (Layer E) claim. (Layer E is the
 	// engine asserting facts about something else, e.g. peerAttribution.)
-	engineMetadata?: #EngineMetadata @go(EngineMetadata,optional=nillable)
+	engineMetadata?: #EngineMetadata & struct.MinFields(1) @go(EngineMetadata,type=*EngineMetadata)
 }
 
 // ---------------------------------------------------------------------------

@@ -76,14 +76,8 @@ func TestEngineRecords(t *testing.T) {
 				if conn.ConnectionType() != "unix" {
 					t.Errorf("ConnectionType = %q, want unix", conn.ConnectionType())
 				}
-				if meta == nil {
-					t.Fatal("metadata = nil, want non-nil")
-				}
-				if meta.Rootless != nil {
-					t.Error("Rootless is set, want nil when Runtime is nil")
-				}
-				if meta.Version != "" {
-					t.Errorf("Version = %q, want empty", meta.Version)
+				if meta != nil {
+					t.Errorf("metadata = %+v, want nil when Runtime is nil", meta)
 				}
 			},
 		},
@@ -118,7 +112,7 @@ func TestResolverRecord(t *testing.T) {
 	if rec.DialedIP != "1.1.1.1" {
 		t.Errorf("DialedIP = %q, want 1.1.1.1", rec.DialedIP)
 	}
-	if rec.ServerCertFingerprint != observed.LeafFingerprint.String() {
+	if rec.ServerCertFingerprint != observed.LeafFingerprint {
 		t.Errorf("ServerCertFingerprint = %q, want %q", rec.ServerCertFingerprint, observed.LeafFingerprint)
 	}
 	if rec.TLSVersion != "TLS 1.3" {

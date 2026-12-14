@@ -102,7 +102,7 @@ func (d *Deployer) verifyOneBaseSBOM(
 	return ResourceDescriptor{
 		Digest:    &DigestSet{SHA256: refDigest},
 		Name:      baseRepo(base),
-		URI:       string(base),
+		URI:       primitive.URIReference(base),
 		MediaType: stmt.PredicateType,
 	}, true, nil
 }

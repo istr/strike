@@ -542,11 +542,10 @@ func isPathPrefix(prefix, full string) bool {
 // validatePeerAnchors enforces that no two steps declare the same network
 // endpoint (host:port) with different trust anchors. Declaring one endpoint
 // with the same anchor from several steps is allowed; declaring it with
-// differing anchors is a contradiction the lane cannot satisfy and that the
-// runtime identity-conflict abort would only catch after containers run. The
-// endpoint key is host:port alone (peer.Host already carries the optional
-// port), so two peers of different protocols on the same host:port are treated
-// as a conflict -- the strictest rule, matching the runtime dedup posture.
+// differing anchors is a contradiction the lane cannot satisfy. The endpoint
+// key is host:port alone (peer.Host already carries the optional port), so two
+// peers of different protocols on the same host:port are treated as a
+// conflict -- the strictest rule, matching the runtime dedup posture.
 //
 // The anchor is reduced to a canonical string. For TLS trust the mode plus
 // the certificate body; for SSH the sorted

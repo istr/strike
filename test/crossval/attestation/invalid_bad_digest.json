@@ -7,18 +7,21 @@
   },
   "inputs": {
     "attestation": {
-      "engineDependent": {},
       "informational": {
         "postStateDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "preStateDigest": "not-a-valid-digest",
-        "provenance": [],
         "timestamp": "2024-01-01T00:00:00Z"
       },
       "sealed": {
-        "artifacts": {},
         "laneDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "laneId": "test-lane",
-        "peers": {}
+        "resolver": {
+          "cipherSuite": "TLS_AES_128_GCM_SHA256",
+          "dialedIP": "1.1.1.1",
+          "host": "one.one.one.one:853",
+          "serverCertFingerprint": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "tlsVersion": "TLS 1.3"
+        }
       }
     }
   }

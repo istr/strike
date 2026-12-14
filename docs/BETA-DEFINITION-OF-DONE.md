@@ -305,3 +305,42 @@ column above is the snapshot at ratification.
 > 3. One deferral of rule (6) in `contract/attest` goes with the
 >    narrowing: `#ProvenanceOIDC.identity` no longer accepts the empty
 >    string. The other sites stay deferrals of item-0004.
+
+> **2026-12-14, riding
+> [ADR-030](ADR-030-controller-side-connection-recording.md),
+> [ADR-028](ADR-028-step-container-egress-mediation.md) and
+> [ADR-049](ADR-049-type-discipline-internal-seams.md):**
+>
+> 1. The commit that carries this amendment is the freeze event of
+>    item-0004, ratified through its instruction. In `contract/attest` the
+>    observed identity of an HTTPS peer and the resolver record embed the
+>    one observed TLS server identity (ADR-030, amendment of 2026-12-13);
+>    an observed peer carries the addresses it resolved and dialed and its
+>    validated identities, each a non-empty list (ADR-028, amendment of
+>    2026-12-13); and the 50 sites the contract lint deferred to item-0004
+>    take the forms ADR-049 lists in its amendment of 2026-12-13, so the
+>    deferral list names item-0004 no more. The signed bytes change with
+>    it: an observed peer records its dialed addresses and a list of
+>    identities, an empty optional field is absent, and a deploy that
+>    attributed no connection writes neither the engine-dependent block
+>    nor the predicate of the engine-context statement.
+> 2. Two further changes reach the attest wire through a package it
+>    imports and belong to the same event: `endpoint.#ObservedTLSServer`
+>    and `endpoint.#HostKeyType` are new, and `endpoint.#EngineServerTLS`
+>    embeds the former. The comparison the freeze declaration names does
+>    not see them, because it compares `contract/attest` alone; that gap
+>    is owned by item-0193.
+> 3. The frozen baseline is `contract/attest` as of the commit that
+>    carries this amendment. A verifier of the freeze declaration compares
+>    `git rev-parse <commit>:contract/attest` against that commit's tree.
+>    Every later change to `contract/attest` is the beta-blocking
+>    ratification event the declaration describes.
+> 4. The cross-validation vectors of the attestation boundary change in
+>    the same commit: no vector writes an empty form, each vector that
+>    must fail fails for the one reason it names, and a vector with
+>    observed peers and their attribution joins them. The signed goldens
+>    are not re-baselined here. Their sealed and informational statements
+>    do not hold the contract before this commit either -- an empty
+>    resolver record, a null provenance -- and they are regenerated once,
+>    with a real resolver record and an observed push peer, after the move
+>    to CUE v0.18 that follows this event.

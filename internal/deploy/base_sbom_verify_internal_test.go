@@ -71,7 +71,7 @@ func TestVerifyOneBaseSBOM_HappyPath(t *testing.T) {
 	if dep.Digest == nil || dep.Digest.SHA256 != primitive.Sha256(strings.TrimPrefix(refDigest, "sha256:")) {
 		t.Errorf("descriptor digest = %v, want referrer digest", dep.Digest)
 	}
-	if dep.URI != baseURI {
+	if dep.URI != primitive.URIReference(baseURI) {
 		t.Errorf("URI = %q, want %q", dep.URI, baseURI)
 	}
 }

@@ -25,7 +25,7 @@ func TestValidateAttestation_Valid(t *testing.T) {
 			Artifacts: map[primitive.Identifier]record.Artifact{
 				"image": {Digest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
 			},
-			Resolver: deploy.ResolverRecord{Host: "one.one.one.one:853", DialedIP: "1.1.1.1"},
+			Resolver: sealedResolver(),
 			Peers:    map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 		Informational: &deploy.Informational{
@@ -55,7 +55,7 @@ func TestValidateAttestation_WithEngine(t *testing.T) {
 				CATrustType:           "pinned",
 				ServerCertFingerprint: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
 			},
-			Resolver: deploy.ResolverRecord{Host: "one.one.one.one:853", DialedIP: "1.1.1.1"},
+			Resolver: sealedResolver(),
 			Peers:    map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 		Informational: &deploy.Informational{
@@ -83,7 +83,7 @@ func TestValidateAttestation_InvalidEngineConnectionType(t *testing.T) {
 			Engine: endpoint.EngineTLS{
 				Type: "plaintext", // not in enum
 			},
-			Resolver: deploy.ResolverRecord{Host: "one.one.one.one:853", DialedIP: "1.1.1.1"},
+			Resolver: sealedResolver(),
 			Peers:    map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 		Informational: &deploy.Informational{
@@ -105,7 +105,7 @@ func TestValidateAttestation_EmptyDigestsAllowed(t *testing.T) {
 			LaneID:     "test-lane",
 			LaneDigest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 			Artifacts:  map[primitive.Identifier]record.Artifact{},
-			Resolver:   deploy.ResolverRecord{Host: "one.one.one.one:853", DialedIP: "1.1.1.1"},
+			Resolver:   sealedResolver(),
 			Peers:      map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 		Informational: &deploy.Informational{
@@ -219,7 +219,7 @@ func TestValidateAttestation_WithPeers(t *testing.T) {
 			Artifacts: map[primitive.Identifier]record.Artifact{
 				"image": {Digest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
 			},
-			Resolver: deploy.ResolverRecord{Host: "one.one.one.one:853", DialedIP: "1.1.1.1"},
+			Resolver: sealedResolver(),
 			Peers: map[primitive.Identifier][]endpoint.Endpoint{
 				"build": {
 					endpoint.TLS{

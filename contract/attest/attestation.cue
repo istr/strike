@@ -23,6 +23,8 @@
 package attest
 
 import (
+	"struct"
+
 	"github.com/istr/strike/contract/endpoint"
 	"github.com/istr/strike/contract/primitive"
 	"github.com/istr/strike/contract/record"
@@ -56,9 +58,9 @@ import (
 // See docs/ATTESTATION-SOUNDNESS-AND-THE-TRUST-BOUNDARY.md and
 // ADR-037 for the trust-layer theory.
 #Attestation: {
-	sealed:          #Sealed
-	engineDependent: #EngineDependent
-	informational?:  #Informational @go(Informational,optional=nillable)
+	sealed:           #Sealed
+	engineDependent?: #EngineDependent @go(EngineDependent,optional=nillable)
+	informational?:   #Informational   @go(Informational,optional=nillable)
 }
 
 // Sealed -- CP-bound claims, sound under both trust(E) and ~trust(E).
@@ -75,9 +77,9 @@ import (
 	// the engine export against; it is a local identity, not a registry
 	// address. The consumer-dereferenceable identity (C3 sealed boundary) is
 	// the pushed record below.
-	artifacts: {
+	artifacts?: {
 		[ID=primitive.#Identifier]: record.#Artifact
-	} @go(Artifacts,type=map[primitive.Identifier]record.Artifact)
+	} & struct.MinFields(1) @go(Artifacts,type=map[primitive.Identifier]record.Artifact)
 
 	// pushed is the artifact as the registry serves it: the manifest digest
 	// remote.Write produced, under the declared target authority and
@@ -93,9 +95,9 @@ import (
 
 	// peers maps step name to the network peer declarations attached to
 	// that step. Declared, lane-anchored.
-	peers: {
-		[ID=primitive.#Identifier]: [...endpoint.#Endpoint]
-	} @go(Peers,type=map[primitive.Identifier][]endpoint.Endpoint)
+	peers?: {
+		[ID=primitive.#Identifier]: [endpoint.#Endpoint, ...endpoint.#Endpoint]
+	} & struct.MinFields(1) @go(Peers,type=map[primitive.Identifier][]endpoint.Endpoint)
 
 	// engine carries the CP-observed connection facts about the engine.
 	// The engine's self-reports (version, rootless) live in
@@ -110,7 +112,7 @@ import (
 	// engine-asserted fact and lives in engineDependent.peerAttribution.
 	observedPeers?: {
 		[Endpoint=endpoint.#Authority]: #ObservedPeer
-	} @go(ObservedPeers,type=map[endpoint.Authority]ObservedPeer)
+	} & struct.MinFields(1) @go(ObservedPeers,type=map[endpoint.Authority]ObservedPeer)
 }
 
 // ---------------------------------------------------------------------------
@@ -148,30 +150,34 @@ import (
 // the lane spec and verifies the presented identity itself; the engine is not
 // in this path.
 #ObservedPeer: {
-	// resolved lists the upstream IPs the lane's DoT resolver returned for this
-	// peer's host, unioned across connections (resolution can vary by
-	// TTL/round-robin; the validated identity below is stable). The resolver's
-	// own identity is anchored in sealed.resolver.
-	resolved: [...string]
+	// resolved lists the addresses the lane's DoT resolver returned for this
+	// peer's host, the union over all connections. The resolver's own
+	// identity is anchored in sealed.resolver.
+	resolved: [primitive.#IP, ...primitive.#IP]
 
-	// identity is the validated channel identity, discriminated by type.
-	identity: #ObservedIdentity
+	// dialed lists the addresses the control plane connected to, the union
+	// over all connections.
+	dialed: [primitive.#IP, ...primitive.#IP]
+
+	// identity lists the validated channel identities, each discriminated by
+	// type, the union over all connections.
+	identity: [#ObservedIdentity, ...#ObservedIdentity]
 }
 
 // ObservedSSH is a validated SSH host identity. hostKeyFingerprint is the
 // SHA-256 of the key the server presented that matched the declared known_hosts
 // anchor; hostKeyAlgo is that key's algorithm.
 #ObservedSSH: {
-	type:               "ssh" @go(Type,type=endpoint.CarriageType)
+	type!:              "ssh" @go(Type,type=endpoint.CarriageType)
 	hostKeyFingerprint: primitive.#Digest
-	hostKeyAlgo:        string
+	hostKeyAlgo:        endpoint.#HostKeyType
 }
 
 // ObservedTLS is a validated HTTPS server identity. serverCertFingerprint is
 // the SHA-256 of the leaf certificate that matched the declared anchor.
 #ObservedTLS: {
-	type:                  "https" @go(Type,type=endpoint.CarriageType)
-	serverCertFingerprint: primitive.#Digest
+	endpoint.#ObservedTLSServer
+	type!: "https" @go(Type,type=endpoint.CarriageType)
 }
 
 // EngineDependent -- claims sound only under trust(E). Engine-asserted: the
@@ -194,9 +200,9 @@ import (
 	// peerAttribution maps each step to the peer endpoints its mediated
 	// connections reached ("host:port" keys into sealed.observedPeers).
 	// Engine-asserted (Layer E).
-	peerAttribution?: {
-		[ID=primitive.#Identifier]: [...endpoint.#Authority]
-	} @go(PeerAttribution,type=map[primitive.Identifier][]endpoint.Authority)
+	peerAttribution: {
+		[ID=primitive.#Identifier]: [endpoint.#Authority, ...endpoint.#Authority]
+	} & struct.MinFields(1) @go(PeerAttribution,type=map[primitive.Identifier][]endpoint.Authority)
 }
 
 // Informational -- recorded for audit and IoC purposes; no trust claim.
@@ -211,7 +217,7 @@ import (
 	timestamp?: primitive.#Timestamp
 
 	// engineMetadata carries the engine's self-reports about itself.
-	engineMetadata?: #EngineMetadata @go(EngineMetadata,optional=nillable)
+	engineMetadata?: #EngineMetadata & struct.MinFields(1) @go(EngineMetadata,type=*EngineMetadata)
 
 	// preStateDigest is CP's canonical SHA-256 digest of pre-deploy
 	// state captures. The bytes were produced by the (untrusted) capture
@@ -226,7 +232,7 @@ import (
 	// predecessor steps. Each record is container-written at step exit
 	// and engine-relayed; recorded for audit and IoC cross-check against
 	// future capsule-observed peer/command records.
-	provenance: [...provenancepkg.#Record]
+	provenance?: [provenancepkg.#Record, ...provenancepkg.#Record]
 }
 
 // ---------------------------------------------------------------------------
@@ -244,7 +250,7 @@ import (
 
 	// version is the engine's self-reported version string
 	// (engine self-report).
-	version?: string
+	version?: string & !=""
 }
 
 // ---------------------------------------------------------------------------
@@ -252,25 +258,23 @@ import (
 // ---------------------------------------------------------------------------
 
 #ResolverRecord: {
+	endpoint.#ObservedTLSServer
+
 	// host is the resolver's authentication domain name and port, packed as
 	// "adn:port". It is the identity the handshake verified, never the address
 	// the connection was routed to.
-	host: string
+	host: endpoint.#Authority
 
 	// dialedIP is the bare IP literal the pre-flight probe connected to. It is
 	// a routing fact, not an identity: anycast and NAT mean it names a route
-	// rather than a host, and the identity anchor is serverCertFingerprint
-	// below. Every declared peer's routing target is recorded (see
-	// #ObservedPeer.resolved); this is the resolver's.
+	// rather than a host, and the identity anchor is serverCertFingerprint.
+	// Every declared peer's routing target is recorded (see
+	// #ObservedPeer.dialed); this is the resolver's.
 	dialedIP: primitive.#IP
 
-	// serverCertFingerprint is sha256:<hex> of the resolver's leaf
-	// certificate, observed at the pre-flight handshake.
-	serverCertFingerprint: string
-
 	// tlsVersion is the negotiated TLS version, human-readable.
-	tlsVersion: string @go(TLSVersion)
+	tlsVersion: string & !="" @go(TLSVersion)
 
 	// cipherSuite is the negotiated cipher suite, human-readable.
-	cipherSuite: string
+	cipherSuite: string & !=""
 }

@@ -33,7 +33,8 @@ const (
 //     strike (ADR-060 D5) in runDetails.
 //     Sound without engine trust. No wall-clock (reproducible).
 //   - engine-dependent -> engine-context: the engine-asserted peer
-//     attribution (peerAttribution). Sound only under trust(E). The engine's
+//     attribution (peerAttribution); the predicate is absent when no
+//     connection was attributed. Sound only under trust(E). The engine's
 //     self-report (engineMetadata) is NOT here -- it carries no trust claim and
 //     projects to the informational statement below.
 //   - informational -> informational: deploy wall-clock, pre/post-state digests,
@@ -91,7 +92,9 @@ func ProjectStatements(att *Attestation, oidc lane.OIDCConfig, resolvedDeps []Re
 		Type:          inTotoStatementType,
 		PredicateType: engineContextType,
 		Subject:       subject,
-		Predicate:     EngineContextPredicate{PeerAttribution: att.EngineDependent.PeerAttribution},
+	}
+	if att.EngineDependent != nil {
+		engineCtx.Predicate = &EngineContextPredicate{PeerAttribution: att.EngineDependent.PeerAttribution}
 	}
 
 	info := InformationalStatement{
