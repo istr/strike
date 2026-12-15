@@ -1,6 +1,7 @@
 package deploy_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/istr/strike/internal/deploy"
@@ -94,10 +95,17 @@ func TestValidateBundleJSON_Rejects(t *testing.T) {
   "dsseEnvelope": {"payloadType": "application/vnd.strike.attestation+json", "payload": "AA==", "signatures": [{"sig": "AA=="}]}
 }`,
 	}
+	// want names the field each case breaks, which the error must name.
+	want := map[string]string{
+		"logIndex as a JSON number (proto3-JSON int64 must be a string)": "tlogEntries.0.logIndex",
+		"missing inclusion-proof checkpoint":                             "inclusionProof.checkpoint",
+		"wrong DSSE payload type":                                        "dsseEnvelope.payloadType",
+	}
 	for name, bad := range cases {
 		t.Run(name, func(t *testing.T) {
-			if err := deploy.ValidateBundleJSON([]byte(bad)); err == nil {
-				t.Fatalf("non-conforming bundle accepted: %s", name)
+			err := deploy.ValidateBundleJSON([]byte(bad))
+			if err == nil || !strings.Contains(err.Error(), want[name]) {
+				t.Fatalf("err = %v, want an error naming %s", err, want[name])
 			}
 		})
 	}

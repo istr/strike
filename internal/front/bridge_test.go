@@ -331,7 +331,7 @@ func TestBridge_EndToEnd(t *testing.T) {
 
 	ca := bridgeTestCA(t)
 	targets := []capsule.SSHTarget{{
-		Host:     primitive.Host(upstream.addr()),
+		Host:     "upstream.test",
 		HostKeys: []string{upstream.hostKeyLine()},
 		Port:     upstream.port(),
 	}}
@@ -374,6 +374,9 @@ func TestBridge_EndToEnd(t *testing.T) {
 	}
 	if len(sshRecs[0].Resolved) == 0 {
 		t.Error("Resolved is empty")
+	}
+	if want := netip.MustParseAddr("127.0.0.1"); sshRecs[0].Dialed != want {
+		t.Errorf("Dialed = %v, want %v, the address the resolver returned", sshRecs[0].Dialed, want)
 	}
 }
 

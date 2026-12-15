@@ -13,6 +13,34 @@ import (
 	"github.com/istr/strike/internal/registry"
 )
 
+// signingOIDC is the signing identity a lane declares, which the sealed
+// statement carries.
+var signingOIDC = lane.OIDCConfig{
+	Issuer:   endpoint.MustParseURL("https://idp.example.com"),
+	Identity: "strike@example.com",
+}
+
+// signableAttestation is an attestation whose statements hold the contract,
+// for the tests whose subject is what a deploy does with its statements.
+func signableAttestation() *Attestation {
+	digest := primitive.DigestFromHex(strings.Repeat("b", 64))
+	return &Attestation{
+		Sealed: Sealed{
+			LaneID:     "demo",
+			LaneDigest: digest,
+			Artifacts:  map[primitive.Identifier]record.Artifact{"image": {Digest: digest}},
+			Resolver: ResolverRecord{
+				ServerCertFingerprint: primitive.DigestFromHex(strings.Repeat("c", 64)),
+				Host:                  "one.one.one.one:853",
+				DialedIP:              "1.1.1.1",
+				TLSVersion:            "TLS 1.3",
+				CipherSuite:           "TLS_AES_128_GCM_SHA256",
+			},
+		},
+		Informational: &Informational{PreStateDigest: digest, PostStateDigest: digest},
+	}
+}
+
 // fakeIDToken builds an unsigned JWT whose payload is the given claims JSON.
 // decodeIDTokenClaims does not verify tokens, so header and signature are
 // placeholders.
@@ -76,18 +104,10 @@ func TestSignStatementsPresentsTheBuilderToken(t *testing.T) {
 		{name: "a token without a subject", token: fakeIDToken(`{"iss":"https://idp.example.com","iat":1000,"exp":1600}`), wantErr: "token has neither email nor sub claim"},
 		{name: "no token", wantErr: "malformed identity token"},
 	}
-	att := &Attestation{
-		Sealed: Sealed{
-			LaneID: "demo",
-			Artifacts: map[primitive.Identifier]record.Artifact{
-				"image": {Digest: primitive.DigestFromHex(strings.Repeat("b", 64))},
-			},
-			Peers: map[primitive.Identifier][]endpoint.Endpoint{},
-		},
-	}
+	att := signableAttestation()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			d := &Deployer{BuilderToken: lane.NewSecretString(tt.token)}
+			d := &Deployer{BuilderToken: lane.NewSecretString(tt.token), OIDC: signingOIDC}
 			_, err := d.signStatements(context.Background(), att, "deploy-step", nil)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("err = %v, want an error containing %q", err, tt.wantErr)
@@ -102,20 +122,12 @@ func TestSignStatementsPresentsTheBuilderToken(t *testing.T) {
 // the deploy before a bundle is produced. The document decides the size of
 // the SBOM statement, so the document is what grows here.
 func TestSignStatementsRefusesOversizedStatement(t *testing.T) {
-	att := &Attestation{
-		Sealed: Sealed{
-			LaneID: "demo",
-			Artifacts: map[primitive.Identifier]record.Artifact{
-				"image": {Digest: primitive.DigestFromHex(strings.Repeat("b", 64))},
-			},
-			Pushed: &PushedArtifact{Registry: "registry.example.com", Repository: "demo/app", Digest: primitive.DigestFromHex(strings.Repeat("c", 64))},
-			Peers:  map[primitive.Identifier][]endpoint.Endpoint{},
-		},
-	}
+	att := signableAttestation()
+	att.Sealed.Pushed = &PushedArtifact{Registry: "registry.example.com", Repository: "demo/app", Digest: primitive.DigestFromHex(strings.Repeat("c", 64))}
 	document := func(n int) []byte {
-		return []byte(`{"pad":"` + strings.Repeat("a", n) + `"}`)
+		return []byte(`{"bomFormat":"CycloneDX","pad":"` + strings.Repeat("a", n) + `","serialNumber":"urn:uuid:00000000-0000-4000-8000-000000000000","specVersion":"1.7","version":1}`)
 	}
-	smallest, err := StatementPayloads(att, lane.OIDCConfig{}, nil, "image", document(0))
+	smallest, err := StatementPayloads(att, signingOIDC, nil, "image", document(0))
 	if err != nil {
 		t.Fatalf("StatementPayloads: %v", err)
 	}
@@ -125,7 +137,7 @@ func TestSignStatementsRefusesOversizedStatement(t *testing.T) {
 	pad := registry.MaxStatementBytes - len(smallest[3])
 
 	var produced [][]byte
-	d := &Deployer{}
+	d := &Deployer{OIDC: signingOIDC}
 	d.produceBundles = func(_ context.Context, _ lane.KeylessEndpoints, statements [][]byte) ([][]byte, error) {
 		produced = statements
 		return make([][]byte, len(statements)), nil

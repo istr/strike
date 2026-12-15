@@ -89,6 +89,8 @@ import (
 #SLSABuildDefinition: {
 	buildType:          "https://istr.dev/strike/buildtypes/lane/v1"
 	externalParameters: #StrikeExternalParameters
+
+	// resolvedDependencies is a set in the order #ObservedPeer states.
 	resolvedDependencies?: [#ResourceDescriptor, ...#ResourceDescriptor]
 }
 

@@ -216,13 +216,14 @@ type Deployer struct {
 // for this deploy step; a deploy step declares no peers of its own, so before
 // the fold it holds the declarations of the predecessors only.
 //
-// observedPeers is deduplicated per "host:port" with no step attribution
-// (sealed layer): each peer holds the union, over every connection, of the
-// addresses it resolved and dialed and of the identities that validated
-// against its anchor (ADR-028, amendment 2026-12-13). peerAttribution records,
-// per step, the endpoints that step's mediated connections reached
-// (engine-dependent layer). Only DecisionAllowed records are ingested; deploy
-// units are HTTPS-only, so their own records yield ObservedTLS.
+// observedPeers is keyed per "host:port" with no step attribution (sealed
+// layer): each peer holds, over every connection, the addresses it resolved
+// and dialed and the identities that validated against its anchor (ADR-028,
+// amendment 2026-12-13). peerAttribution records, per step, the endpoints
+// that step's mediated connections reached (engine-dependent layer). Both
+// hold what the records hold, in the order they arrived; orderSets makes
+// each list a set. Only DecisionAllowed records are ingested; deploy units
+// are HTTPS-only, so their own records yield ObservedTLS.
 func (d *Deployer) collectObservedPeers(
 	step *lane.Step,
 	declaredPeers map[primitive.Identifier][]endpoint.Endpoint,
@@ -246,7 +247,9 @@ func (d *Deployer) collectObservedPeers(
 		ingestRecords(step.ID, recs, observed, attribution)
 	}
 	for _, sc := range step.Deploy.Captures() {
-		declaredPeers[step.ID] = append(declaredPeers[step.ID], sc.Peers...)
+		if len(sc.Peers) > 0 {
+			declaredPeers[step.ID] = append(declaredPeers[step.ID], sc.Peers...)
+		}
 	}
 
 	return observed, attribution
@@ -262,7 +265,7 @@ func ingestRecords(stepKey primitive.Identifier, recs capsule.Records, observed 
 		key := c.Upstream.PeerAddress.Authority()
 		id := ObservedTLS{Type: "https", ServerCertFingerprint: c.Upstream.LeafFingerprint}
 		addObservedPeer(key, c.Resolved, c.Upstream.DialedAddr.Addr(), id, observed)
-		attribution[stepKey] = appendUnique(attribution[stepKey], key)
+		attribution[stepKey] = append(attribution[stepKey], key)
 	}
 	for _, s := range recs.SSH {
 		if s.Decision != mediator.DecisionAllowed {
@@ -272,35 +275,84 @@ func ingestRecords(stepKey primitive.Identifier, recs capsule.Records, observed 
 		key := endpoint.Address{Host: primitive.Host(s.Host), Port: &sshPort}.Authority()
 		id := ObservedSSH{Type: "ssh", HostKeyFingerprint: s.HostKeyFingerprint, HostKeyAlgo: endpoint.HostKeyType(s.HostKeyAlgo)}
 		addObservedPeer(key, s.Resolved, s.Dialed, id, observed)
-		attribution[stepKey] = appendUnique(attribution[stepKey], key)
+		attribution[stepKey] = append(attribution[stepKey], key)
 	}
 }
 
-// addObservedPeer merges a peer observation into observed: the resolved
-// addresses, the dialed address and the validated identity each join the
-// union the peer already holds.
+// addObservedPeer adds a peer observation to observed: the resolved
+// addresses, the dialed address and the validated identity join what the
+// peer already holds.
 func addObservedPeer(key endpoint.Authority, resolved []netip.Addr, dialed netip.Addr, id ObservedIdentity, observed map[endpoint.Authority]ObservedPeer) {
 	peer := observed[key]
 	for _, a := range resolved {
-		peer.Resolved = appendUnique(peer.Resolved, primitive.IPFromAddr(a))
+		peer.Resolved = append(peer.Resolved, primitive.IPFromAddr(a))
 	}
-	peer.Dialed = appendUnique(peer.Dialed, primitive.IPFromAddr(dialed))
-	peer.Identity = appendUnique(peer.Identity, id)
+	peer.Dialed = append(peer.Dialed, primitive.IPFromAddr(dialed))
+	peer.Identity = append(peer.Identity, id)
 	observed[key] = peer
 }
 
-// appendUnique appends v to s unless already present.
-func appendUnique[T comparable](s []T, v T) []T {
-	for _, e := range s {
-		if e == v {
-			return s
+// orderSets writes every list of the observed peers and of the peer
+// attribution as a set in the one order canonicalSet states, so the fold
+// does not depend on the order in which the records arrived (ADR-052,
+// amendment 2026-12-13).
+func orderSets(observed map[endpoint.Authority]ObservedPeer, attribution map[primitive.Identifier][]endpoint.Authority) error {
+	for key, peer := range observed {
+		var err error
+		if peer.Resolved, err = canonicalSet(peer.Resolved); err != nil {
+			return fmt.Errorf("observed peer %s: resolved: %w", key, err)
 		}
+		if peer.Dialed, err = canonicalSet(peer.Dialed); err != nil {
+			return fmt.Errorf("observed peer %s: dialed: %w", key, err)
+		}
+		if peer.Identity, err = canonicalSet(peer.Identity); err != nil {
+			return fmt.Errorf("observed peer %s: identity: %w", key, err)
+		}
+		observed[key] = peer
 	}
-	return append(s, v)
+	for stepID, keys := range attribution {
+		ordered, err := canonicalSet(keys)
+		if err != nil {
+			return fmt.Errorf("peer attribution of %s: %w", stepID, err)
+		}
+		attribution[stepID] = ordered
+	}
+	return nil
+}
+
+// foldPush folds the push of a registry deploy into the attestation: every
+// validated push connection enters observed under the authority it dialed,
+// its port explicit, with the identity verified on it, the address it
+// connected to and the DoT answers for the target, and the SBOM digests of
+// each artifact join its record. It returns the pushed record, the
+// registry-dereferenceable identity of the artifact; the artifact records
+// carry the produced identity the export was checked against. Both are
+// sealed, and their divergence is the attested record of the engine's
+// export re-encoding (ADR-051 D4/D6, ADR-046).
+func foldPush(push *attachTarget, observed map[endpoint.Authority]ObservedPeer, artifacts map[primitive.Identifier]record.Artifact) (*PushedArtifact, error) {
+	for _, c := range push.conns {
+		addObservedPeer(push.peer, c.resolved, c.dialed, c.id, observed)
+	}
+	for name, set := range push.sboms {
+		art, ok := artifacts[name]
+		if !ok {
+			return nil, fmt.Errorf("sbom set for unknown artifact %q", name)
+		}
+		s := set
+		art.SBOM = &s
+		artifacts[name] = art
+	}
+	return &PushedArtifact{
+		Registry:   push.authority,
+		Repository: push.repository,
+		Digest:     primitive.Digest(push.subject.Digest.String()),
+	}, nil
 }
 
 // buildAttestation constructs the attestation struct for step 6 of Execute,
-// including observed-peer collection and peer-attribution wiring.
+// including observed-peer collection and peer-attribution wiring. Every list
+// of the observed peers and of the peer attribution is a set in one order
+// (orderSets), and an optional map or list that would be empty is nil.
 func (d *Deployer) buildAttestation(
 	step *lane.Step, state *lane.Runtime, push *attachTarget,
 	artifactDigests map[primitive.Identifier]record.Artifact,
@@ -310,31 +362,15 @@ func (d *Deployer) buildAttestation(
 	engineConn, engineMeta := d.engineRecords()
 	declaredPeers := d.DAG.CollectPeers(step.ID)
 	observedPeers, peerAttribution := d.collectObservedPeers(step, declaredPeers, state)
-	// The control-plane push connection is a sealed-layer observation of the
-	// declared registry target: the identity verified on the first permitted
-	// dial, the address it connected to, and the DoT answers of every push
-	// connection enter the observed-peer set under the declared authority.
-	// The pushed record is the registry-dereferenceable identity of the
-	// artifact; the artifact records carry the produced identity the export was
-	// checked against. Both are sealed, and their divergence is the attested
-	// record of the engine's export re-encoding (ADR-051 D4/D6, ADR-046).
 	var pushed *PushedArtifact
 	if push != nil {
-		addObservedPeer(push.authority, push.resolved, push.dialed, push.observed, observedPeers)
-		pushed = &PushedArtifact{
-			Registry:   push.authority,
-			Repository: push.repository,
-			Digest:     primitive.Digest(push.subject.Digest.String()),
+		var err error
+		if pushed, err = foldPush(push, observedPeers, artifactDigests); err != nil {
+			return nil, err
 		}
-		for name, set := range push.sboms {
-			art, ok := artifactDigests[name]
-			if !ok {
-				return nil, fmt.Errorf("sbom set for unknown artifact %q", name)
-			}
-			s := set
-			art.SBOM = &s
-			artifactDigests[name] = art
-		}
+	}
+	if err := orderSets(observedPeers, peerAttribution); err != nil {
+		return nil, err
 	}
 	// The engine-dependent layer is absent when no connection was attributed
 	// to a step, as for a registry deploy, whose push is no mediated
@@ -342,6 +378,18 @@ func (d *Deployer) buildAttestation(
 	var engineDependent *EngineDependent
 	if len(peerAttribution) > 0 {
 		engineDependent = &EngineDependent{PeerAttribution: peerAttribution}
+	}
+	if len(declaredPeers) == 0 {
+		declaredPeers = nil
+	}
+	if len(observedPeers) == 0 {
+		observedPeers = nil
+	}
+	if len(artifactDigests) == 0 {
+		artifactDigests = nil
+	}
+	if len(provenance) == 0 {
+		provenance = nil
 	}
 	return &Attestation{
 		Sealed: Sealed{
@@ -695,25 +743,24 @@ func (d *Deployer) captureOne(ctx context.Context, sc lane.Capture) (captureSnap
 // attachTarget identifies where the signed statement bundles are attached
 // after signing: the pushed manifest descriptor within the deploy target
 // repository (ADR-040 D3), the trust-anchored transport and the declared
-// credential every referrer write reuses, the validated push-connection
-// identity and the address it dialed for Sealed.ObservedPeers, the name and
-// the document of the image arm, from which the SBOM statement is made
+// credential every referrer write reuses, the records of the validated push
+// connections and the authority they dial for Sealed.ObservedPeers, the name
+// and the document of the image arm, from which the SBOM statement is made
 // (ADR-059 D2), and the SBOM referrers already pushed, which the
 // read-after-write confirms with the statement bundles. Nil for deploy methods
 // without a registry push.
 type attachTarget struct {
 	subject    v1.Descriptor                           // pushed manifest descriptor (the referrer subject)
 	client     registryClient                          // trust-anchored transport and declared credential for referrer writes
-	observed   ObservedIdentity                        // validated push-connection identity (sealed layer)
-	dialed     netip.Addr                              // address the first validated push connection dialed
 	sboms      map[primitive.Identifier]record.SBOMSet // per-artifact SBOM document digests (ADR-051 D9)
 	ref        string                                  // deploy target repository (authority/name)
-	authority  endpoint.Authority                      // declared target authority (ObservedPeers key)
+	authority  endpoint.Authority                      // declared target authority (Sealed.Pushed)
+	peer       endpoint.Authority                      // authority every push connection dials, its port explicit (ObservedPeers key)
 	repository primitive.OCIName                       // declared target repository name (Sealed.Pushed)
 	image      primitive.Identifier                    // artifacts name of the image arm, whose document is the top-level document (ADR-059 D1)
 	document   []byte                                  // canonical document of the image arm, the predicate of the SBOM statement (ADR-059 D2)
 	referrers  []v1.Descriptor                         // SBOM referrers already pushed, confirmed with the statement bundles (ADR-051 amendment 2026-11-08)
-	resolved   []netip.Addr                            // DoT answers for the target across the push connections
+	conns      []pushConn                              // records of the validated push connections, in arrival order
 }
 
 // executeMethod dispatches to the appropriate deploy method. It returns a

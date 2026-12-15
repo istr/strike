@@ -35,7 +35,10 @@ func (i IP) Addr() (netip.Addr, error) {
 }
 
 // IPFromAddr renders a parsed address as its canonical IP literal. It is the
-// single sanctioned string-to-IP conversion, mirroring DigestFromHex.
+// single sanctioned string-to-IP conversion, mirroring DigestFromHex. An
+// IPv4-mapped IPv6 address renders as the IPv4 address it maps, so one
+// address has one literal however it was resolved: the standard resolver
+// returns an IPv4 literal in the mapped form, a DNS answer in the plain one.
 func IPFromAddr(a netip.Addr) IP {
-	return IP(a.String())
+	return IP(a.Unmap().String())
 }

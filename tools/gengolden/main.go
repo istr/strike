@@ -172,7 +172,9 @@ func goldenDocument() ([]byte, error) {
 
 // syntheticAttestation builds a populated attestation for the golden fixtures:
 // enough in each layer that the projected sealed, engine-context, and
-// informational predicates are non-empty and exercise the per-layer validation.
+// informational predicates are non-empty and exercise the per-layer validation,
+// with the resolver record and the observed push peer a registry deploy
+// records, the push keyed by the authority it dials.
 // laneDigest is sealed verbatim so a UC2 verify against the golden lane matches
 // it. The image arm is pushed, and its record carries the digest of doc, its
 // SBOM document, so the sealed statement names the document the SBOM statement
@@ -194,10 +196,23 @@ func syntheticAttestation(laneDigest primitive.Digest, doc []byte) *deploy.Attes
 			},
 			LaneID:     "golden-lane",
 			LaneDigest: laneDigest,
-			Peers:      map[primitive.Identifier][]endpoint.Endpoint{},
+			Resolver: deploy.ResolverRecord{
+				ServerCertFingerprint: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+				Host:                  "one.one.one.one:853",
+				DialedIP:              "1.1.1.1",
+				TLSVersion:            "TLS 1.3",
+				CipherSuite:           "TLS_AES_128_GCM_SHA256",
+			},
+			ObservedPeers: map[endpoint.Authority]deploy.ObservedPeer{
+				"registry.example.com:443": {
+					Resolved: []primitive.IP{"192.0.2.10"},
+					Dialed:   []primitive.IP{"192.0.2.10"},
+					Identity: []deploy.ObservedIdentity{deploy.ObservedTLS{Type: "https", ServerCertFingerprint: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}},
+				},
+			},
 		},
 		EngineDependent: &deploy.EngineDependent{
-			PeerAttribution: map[primitive.Identifier][]endpoint.Authority{"deploy": {"registry.example:443"}},
+			PeerAttribution: map[primitive.Identifier][]endpoint.Authority{"deploy": {"registry.example.com:443"}},
 		},
 		Informational: &deploy.Informational{
 			PreStateDigest:  primitive.DigestFromHex(producedDigest),

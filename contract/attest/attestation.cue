@@ -104,9 +104,10 @@ import (
 	// informational.engineMetadata.
 	engine?: endpoint.#Engine
 
-	// observedPeers records, per peer endpoint ("host:port"), the connection
-	// identity the control plane observed and validated against the declared
-	// anchor, deduplicated across steps. A key/cert mismatch aborts the run
+	// observedPeers records, per peer endpoint ("host:port", the port always
+	// written), what the control plane observed on its connections to the
+	// peer and validated against the declared anchor, the union over all
+	// steps. A key/cert mismatch aborts the run
 	// before any entry is written, so every entry here is a validated identity
 	// (Layer V). No step attribution: which step reached a peer is an
 	// engine-asserted fact and lives in engineDependent.peerAttribution.
@@ -122,11 +123,12 @@ import (
 // #PushedArtifact addresses the artifact in the registry the control plane
 // wrote it to. The three parts are kept apart rather than joined into one
 // reference string so each carries its own grammar: the authority is the
-// dialed endpoint, the repository is the distribution-spec name, and the digest
-// is the manifest digest the push produced.
+// declared target, the repository is the distribution-spec name, and the
+// digest is the manifest digest the push produced.
 #PushedArtifact: {
-	// registry is the authority the control plane dialed and validated; the
-	// same key appears in sealed.observedPeers with the observed identity.
+	// registry is the authority of the declared target, as the lane names
+	// it. The push connections are observed in sealed.observedPeers under the
+	// authority they dialed, with its port written.
 	registry: endpoint.#Authority
 
 	// repository is the distribution-spec repository name the payload was
@@ -149,6 +151,10 @@ import (
 // validated against the declared anchor. Layer V: the control plane dials per
 // the lane spec and verifies the presented identity itself; the engine is not
 // in this path.
+//
+// Each list is a set: no element appears twice, and the elements are in the
+// ascending byte order of their canonical JSON forms (RFC 8785). Every set
+// the attestation and its statements carry is written in this order.
 #ObservedPeer: {
 	// resolved lists the addresses the lane's DoT resolver returned for this
 	// peer's host, the union over all connections. The resolver's own
@@ -199,7 +205,8 @@ import (
 #EngineDependent: {
 	// peerAttribution maps each step to the peer endpoints its mediated
 	// connections reached ("host:port" keys into sealed.observedPeers).
-	// Engine-asserted (Layer E).
+	// Engine-asserted (Layer E). Each list is a set in the order
+	// #ObservedPeer states.
 	peerAttribution: {
 		[ID=primitive.#Identifier]: [endpoint.#Authority, ...endpoint.#Authority]
 	} & struct.MinFields(1) @go(PeerAttribution,type=map[primitive.Identifier][]endpoint.Authority)

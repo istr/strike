@@ -29,6 +29,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 )
 
@@ -182,4 +183,36 @@ func writeCanonicalString(buf *bytes.Buffer, s string) {
 		}
 	}
 	buf.WriteByte('"')
+}
+
+// canonicalSet returns the elements of s as a set in the one order of the
+// sets of the attestation: two elements whose canonical JSON forms are equal
+// are one, and the elements are in the ascending byte order of those forms,
+// so the same elements in any order give the same list (ADR-052, amendment
+// 2026-12-13). An empty s gives nil.
+func canonicalSet[T any](s []T) ([]T, error) {
+	if len(s) == 0 {
+		return nil, nil
+	}
+	keys := make([][]byte, len(s))
+	for i, v := range s {
+		key, err := canonicalJSON(v)
+		if err != nil {
+			return nil, err
+		}
+		keys[i] = key
+	}
+	order := make([]int, len(s))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortFunc(order, func(a, b int) int { return bytes.Compare(keys[a], keys[b]) })
+	set := make([]T, 0, len(s))
+	for n, i := range order {
+		if n > 0 && bytes.Equal(keys[i], keys[order[n-1]]) {
+			continue
+		}
+		set = append(set, s[i])
+	}
+	return set, nil
 }

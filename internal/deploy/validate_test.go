@@ -78,8 +78,9 @@ func TestValidateAttestation_WithEngine(t *testing.T) {
 func TestValidateAttestation_InvalidEngineConnectionType(t *testing.T) {
 	att := &deploy.Attestation{
 		Sealed: deploy.Sealed{
-			LaneID:    "test-lane",
-			Artifacts: map[primitive.Identifier]record.Artifact{},
+			LaneID:     "test-lane",
+			LaneDigest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			Artifacts:  map[primitive.Identifier]record.Artifact{},
 			Engine: endpoint.EngineTLS{
 				Type: "plaintext", // not in enum
 			},
@@ -94,8 +95,9 @@ func TestValidateAttestation_InvalidEngineConnectionType(t *testing.T) {
 		},
 	}
 
-	if err := deploy.ValidateAttestation(att); err == nil {
-		t.Fatal("expected validation error for invalid engine connection type")
+	err := deploy.ValidateAttestation(att)
+	if err == nil || !strings.Contains(err.Error(), "sealed.engine") {
+		t.Fatalf("err = %v, want a validation error naming sealed.engine", err)
 	}
 }
 

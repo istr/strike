@@ -202,27 +202,40 @@ func TestProjectStatementsPushedRejectsMalformedDigest(t *testing.T) {
 }
 
 // TestStatementPayloadsFailsClosed proves that the payloads of a deploy are
-// made from valid input only: a projection that fails and a document the
-// canonical form refuses each fail the call, and no payload is returned.
+// made from valid input only: a projection that fails, a document the
+// canonical form refuses and a statement outside its contract each fail the
+// call, and no payload is returned. The attestation is valid in every other
+// way, so each case fails for the reason it names.
 func TestStatementPayloadsFailsClosed(t *testing.T) {
 	const valid = "sha256:4444444444444444444444444444444444444444444444444444444444444444"
 	tests := []struct {
-		name    string
-		pushed  primitive.Digest
-		doc     string
-		wantErr string
+		name       string
+		laneDigest primitive.Digest
+		pushed     primitive.Digest
+		doc        string
+		wantErr    []string
 	}{
-		{name: "malformed pushed digest", pushed: "sha256:beef", doc: `{}`, wantErr: "project statements: pushed subject"},
-		{name: "number outside the canonical form", pushed: valid, doc: `{"n":1.5}`, wantErr: "marshal statement: canonical json"},
+		{name: "malformed pushed digest", laneDigest: valid, pushed: "sha256:beef", doc: `{}`, wantErr: []string{"project statements: pushed subject"}},
+		{name: "number outside the canonical form", laneDigest: valid, pushed: valid, doc: `{"n":1.5}`, wantErr: []string{"marshal statement: canonical json"}},
+		{name: "statement outside its contract", pushed: valid, doc: `{}`, wantErr: []string{"statement #SLSAProvenanceStatement: ", "laneDigest"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			att := &deploy.Attestation{Sealed: deploy.Sealed{
-				Pushed: &deploy.PushedArtifact{Registry: "registry.example.com", Repository: "demo/app", Digest: tt.pushed},
-			}}
-			payloads, err := deploy.StatementPayloads(att, lane.OIDCConfig{}, nil, "image", []byte(tt.doc))
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("err = %v, want an error containing %q", err, tt.wantErr)
+			att := &deploy.Attestation{
+				Sealed: deploy.Sealed{
+					LaneID:     "demo",
+					LaneDigest: tt.laneDigest,
+					Artifacts:  map[primitive.Identifier]record.Artifact{"image": {Digest: valid}},
+					Pushed:     &deploy.PushedArtifact{Registry: "registry.example.com", Repository: "demo/app", Digest: tt.pushed},
+					Resolver:   sealedResolver(),
+				},
+				Informational: &deploy.Informational{PreStateDigest: valid, PostStateDigest: valid},
+			}
+			payloads, err := deploy.StatementPayloads(att, laneOIDC, nil, "image", []byte(tt.doc))
+			for _, want := range tt.wantErr {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("err = %v, want an error containing %q", err, want)
+				}
 			}
 			if payloads != nil {
 				t.Errorf("payloads = %d, want none beside an error", len(payloads))

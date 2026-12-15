@@ -344,3 +344,30 @@ column above is the snapshot at ratification.
 >    resolver record, a null provenance -- and they are regenerated once,
 >    with a real resolver record and an observed push peer, after the move
 >    to CUE v0.18 that follows this event.
+
+> **2026-12-15, riding
+> [ADR-052](ADR-052-execution-is-completely-lock-free.md) and
+> [ADR-028](ADR-028-step-container-egress-mediation.md):**
+>
+> 1. The commit that carries this amendment changes `contract/attest`
+>    without changing its wire, and is not a freeze event. Its comments
+>    state the one order of the sets the attestation and its statements
+>    carry -- no element twice, the ascending byte order of the canonical
+>    JSON forms -- and that the key of an observed peer writes its port.
+>    The comment of `#PushedArtifact` says that `registry` is the declared
+>    authority and that the push is observed under the authority it
+>    dialed. A comment changes no constraint.
+> 2. The signed bytes of a deploy change in value, not in form: every set
+>    is written in that order (ADR-052, amendment of 2026-12-13); the
+>    observed peer of a push is keyed by the authority it dialed, with its
+>    port, and holds the union over every push connection; an IPv4
+>    address in its IPv4-mapped form is written as the IPv4 address; an
+>    optional map or list that would be empty is absent; and every
+>    statement is checked against its definition before it is signed. The
+>    signed goldens are not re-baselined here; they are regenerated once,
+>    after the move to CUE v0.18, as the entry of 2026-12-14 records.
+> 3. The frozen baseline is `contract/attest` as of the commit that
+>    carries this amendment. A verifier of the freeze declaration compares
+>    `git rev-parse <commit>:contract/attest` against that commit's tree.
+>    Every later change to `contract/attest` is the beta-blocking
+>    ratification event the declaration describes.

@@ -49,7 +49,11 @@ func (d *Deployer) verifyBaseSBOMs(ctx context.Context, stepID primitive.Identif
 			}
 		}
 	}
-	return deps, nil
+	set, setErr := canonicalSet(deps)
+	if setErr != nil {
+		return nil, fmt.Errorf("base SBOM: order the resolved dependencies: %w", setErr)
+	}
+	return set, nil
 }
 
 // verifyOneBaseSBOM applies the three-way contract to one scope-selected

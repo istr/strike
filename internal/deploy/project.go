@@ -8,6 +8,7 @@ import (
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/record"
 	"github.com/istr/strike/internal/registry"
+	"github.com/istr/strike/internal/schema"
 )
 
 // Output-statement constants (ADR-040 D3). The projected statements are
@@ -119,7 +120,9 @@ func ProjectStatements(att *Attestation, oidc lane.OIDCConfig, resolvedDeps []Re
 // returns their payloads in signing order, each in the canonical form of the
 // signing path: the sealed, the engine-context and the informational
 // statement and, when doc is not nil, the SBOM statement over doc (ADR-059
-// D2). doc is the canonical document of the image arm. The SBOM statement
+// D2). Each payload is checked against its definition in contract/attest
+// before it is returned, so a deploy signs only statements that hold the
+// contract. doc is the canonical document of the image arm. The SBOM statement
 // names the subject of the three and carries doc unchanged as its predicate,
 // so the predicate hashes to the digest the sealed statement names for
 // "<image>/sbom/top-level" (ADR-059 D1). The other arguments are those of
@@ -138,11 +141,15 @@ func StatementPayloads(att *Attestation, oidc lane.OIDCConfig, resolvedDeps []Re
 			Predicate:     doc,
 		})
 	}
+	defs := [...]string{"#SLSAProvenanceStatement", "#EngineContextStatement", "#InformationalStatement", "#SBOMStatement"}
 	payloads := make([][]byte, 0, len(statements))
-	for _, stmt := range statements {
+	for i, stmt := range statements {
 		payload, mErr := canonicalJSON(stmt)
 		if mErr != nil {
 			return nil, fmt.Errorf("marshal statement: %w", mErr)
+		}
+		if vErr := schema.ValidateDef(schema.Deploy, defs[i], payload); vErr != nil {
+			return nil, fmt.Errorf("statement %s: %w", defs[i], vErr)
 		}
 		payloads = append(payloads, payload)
 	}

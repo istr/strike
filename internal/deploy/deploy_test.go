@@ -72,6 +72,14 @@ func probedResolver() deploy.ResolverProbe {
 	}}
 }
 
+// laneOIDC is the signing identity a lane declares. The sealed statement
+// carries it, so a Deployer that signs carries it, or its statements do not
+// hold the contract.
+var laneOIDC = lane.OIDCConfig{
+	Issuer:   endpoint.MustParseURL("https://idp.example.com"),
+	Identity: "strike@example.com",
+}
+
 func deployCapsuleFields(t *testing.T) (ca *transport.EphemeralCA, dialer *transport.Dialer, caVolume string) {
 	t.Helper()
 	var err error
@@ -374,6 +382,7 @@ func TestDeployerExecute(t *testing.T) {
 		CAVolume:       caPath,
 		StepID:         "deploy-prod",
 		Resolver:       probedResolver(),
+		OIDC:           laneOIDC,
 		RegistryTokens: fx.tokens,
 	}
 	deploy.SetProduceBundles(d, stubProduceBundles())
@@ -509,6 +518,7 @@ func TestDeployerExecuteRegistryAttachesReferrers(t *testing.T) {
 		CAVolume: caPath,
 		StepID:   "deploy-prod",
 		Resolver: probedResolver(),
+		OIDC:     laneOIDC,
 	}
 	deploy.SetProduceBundles(d, stubProduceBundles())
 	att, execErr := d.Execute(context.Background(), step, state)
@@ -754,6 +764,7 @@ func TestDeployerExecuteRegistryPresentsTheBearer(t *testing.T) {
 		CAVolume:       caPath,
 		StepID:         "deploy-prod",
 		Resolver:       probedResolver(),
+		OIDC:           laneOIDC,
 		RegistryTokens: fx.tokens,
 	}
 	deploy.SetProduceBundles(d, stubProduceBundles())
@@ -797,6 +808,7 @@ func TestDeployerExecuteRegistryConfirmsServed(t *testing.T) {
 		CAVolume:       caPath,
 		StepID:         "deploy-prod",
 		Resolver:       probedResolver(),
+		OIDC:           laneOIDC,
 		RegistryTokens: fx.tokens,
 	}
 	deploy.SetProduceBundles(d, stubProduceBundles())
@@ -936,6 +948,7 @@ func TestAttestationContainsEngineRecord(t *testing.T) {
 		CAVolume:       caPath,
 		StepID:         "deploy-prod",
 		Resolver:       probedResolver(),
+		OIDC:           laneOIDC,
 		RegistryTokens: fx.tokens,
 	}
 	deploy.SetProduceBundles(d, stubProduceBundles())
@@ -1098,6 +1111,7 @@ func TestDeployerExecute_KeylessBundles(t *testing.T) {
 		CAVolume:       caPath,
 		StepID:         "deploy-prod",
 		Resolver:       probedResolver(),
+		OIDC:           laneOIDC,
 		RegistryTokens: fx.tokens,
 	}
 	var producedBundles [][]byte
@@ -1160,6 +1174,7 @@ func TestDeployerExecute_BindsTheImageSBOM(t *testing.T) {
 		CAVolume:       caPath,
 		StepID:         "deploy-prod",
 		Resolver:       probedResolver(),
+		OIDC:           laneOIDC,
 		RegistryTokens: fx.tokens,
 	}
 	var payloads [][]byte
@@ -1249,6 +1264,7 @@ func TestDeployerExecute_KeylessFailureIsFatal(t *testing.T) {
 		CAVolume:       caPath,
 		StepID:         "deploy-prod",
 		Resolver:       probedResolver(),
+		OIDC:           laneOIDC,
 		RegistryTokens: fx.tokens,
 	}
 	wantErr := errors.New("keyless: fulcio unreachable")

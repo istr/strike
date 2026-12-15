@@ -283,8 +283,8 @@ func (d *DAG) predecessors(fromStep primitive.Identifier, includeFrom bool) iter
 // peers are omitted from the result. Used by deploy attestation to
 // record the full network exposure of the build chain. Nil-safe:
 // callers may invoke this on a nil receiver and receive a non-nil
-// empty map (matching the schema requirement that Attestation.peers
-// be a present map).
+// empty map, to which the deploy fold adds the declared peers of its
+// state captures.
 func (d *DAG) CollectPeers(fromStep primitive.Identifier) map[primitive.Identifier][]endpoint.Endpoint {
 	peers := map[primitive.Identifier][]endpoint.Endpoint{}
 	for name := range d.predecessors(fromStep, true) {

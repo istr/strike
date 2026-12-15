@@ -5,7 +5,9 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -14,11 +16,13 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/lane"
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/registry"
 	"github.com/istr/strike/internal/registry/regtest"
 	"github.com/istr/strike/internal/testutil"
+	"github.com/istr/strike/internal/transport"
 )
 
 // TestNewRegistryTransport_RejectsNilDialer pins that the push transport
@@ -33,6 +37,41 @@ func TestNewRegistryTransport_RejectsNilDialer(t *testing.T) {
 	if !strings.Contains(err.Error(), "dialer required") {
 		t.Errorf("error %q must report the missing dialer", err)
 	}
+}
+
+// TestNewRegistryTransport_KeysThePushByTheDialedAuthority pins the key the
+// push is observed under: the authority every push connection dials, its
+// port explicit, also where the declared target names none.
+func TestNewRegistryTransport_KeysThePushByTheDialedAuthority(t *testing.T) {
+	target := DeployRegistryForTest().Target
+	target.Address = endpoint.MustParseAuthority("registry.example.com")
+	_, capture, err := newRegistryTransport(target, &transport.Dialer{}, lane.SecretString{})
+	if err != nil {
+		t.Fatalf("newRegistryTransport: %v", err)
+	}
+	defer capture.stop()
+	if capture.peer != "registry.example.com:443" {
+		t.Errorf("push key = %q, want registry.example.com:443", capture.peer)
+	}
+}
+
+// TestPushCapture_CollectsEveryConnection hands the collector the records of
+// concurrent push connections and asserts that it holds each of them, and
+// that a record handed over after stop is dropped instead of blocking.
+func TestPushCapture_CollectsEveryConnection(t *testing.T) {
+	c := newPushCapture("registry.example.com:443")
+	var wg sync.WaitGroup
+	for i := range byte(8) {
+		wg.Go(func() {
+			c.record(pushConn{dialed: netip.AddrFrom4([4]byte{192, 0, 2, i})})
+		})
+	}
+	wg.Wait()
+	if got := len(c.conns()); got != 8 {
+		t.Errorf("records = %d, want 8", got)
+	}
+	c.stop()
+	c.record(pushConn{})
 }
 
 // TestPushSBOMDocumentRefusesTagFallback pins that an SBOM referrer push to a

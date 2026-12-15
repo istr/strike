@@ -13,7 +13,6 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
@@ -21,6 +20,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/lane"
 	"github.com/istr/strike/internal/output"
 	"github.com/istr/strike/internal/primitive"
@@ -50,11 +50,12 @@ const sbomMediaType = "application/vnd.cyclonedx+json"
 // annotated with its artifacts-map name. The registry token was read and
 // checked when the run started. The returned attach target carries the pushed
 // descriptor, the transport and credential for the statement-bundle
-// referrers, the validated push-connection identity for Sealed.ObservedPeers,
-// the per-artifact SBOM digest sets for the sealed records, the name and the
-// document of the image arm, from which the SBOM statement is made (ADR-059
-// D2), and the descriptor of every SBOM referrer pushed, which the
-// read-after-write confirms (ADR-051 amendment 2026-11-08).
+// referrers, the records of the validated push connections and the authority
+// they dial for Sealed.ObservedPeers, the per-artifact SBOM digest sets for
+// the sealed records, the name and the document of the image arm, from which
+// the SBOM statement is made (ADR-059 D2), and the descriptor of every SBOM
+// referrer pushed, which the read-after-write confirms (ADR-051 amendment
+// 2026-11-08).
 func (d *Deployer) executeRegistryDeploy(ctx context.Context, m lane.DeployRegistry, state *lane.Runtime) (*attachTarget, error) {
 	imageName, imageRef, err := selectImageArm(d.ArtifactRefs)
 	if err != nil {
@@ -90,6 +91,7 @@ func (d *Deployer) executeRegistryDeploy(ctx context.Context, m lane.DeployRegis
 	if err != nil {
 		return nil, fmt.Errorf("registry deploy: %w", err)
 	}
+	defer obs.stop()
 	client := registryClient{rt: rt, token: token}
 	subject, err := payloadDescriptor(img)
 	if err != nil {
@@ -113,16 +115,15 @@ func (d *Deployer) executeRegistryDeploy(ctx context.Context, m lane.DeployRegis
 	}
 	maps.Copy(sboms, regionSets)
 
-	id, resolved, ok := obs.get()
-	if !ok {
+	conns := obs.conns()
+	if len(conns) == 0 {
 		return nil, fmt.Errorf("registry deploy: no validated push connection observed")
 	}
 	return &attachTarget{
 		subject:    subject,
 		client:     client,
-		observed:   ObservedTLS{Type: "https", ServerCertFingerprint: id.LeafFingerprint},
-		dialed:     id.DialedAddr.Addr(),
-		resolved:   resolved,
+		conns:      conns,
+		peer:       obs.peer,
 		sboms:      sboms,
 		referrers:  slices.Concat([]v1.Descriptor{imageReferrer}, regionReferrers),
 		ref:        repo,
@@ -437,32 +438,76 @@ func scrub(err error, token lane.SecretString) error {
 	return errors.New(strings.ReplaceAll(err.Error(), token.Expose(), token.String()))
 }
 
-// pushIdentityCapture records the first validated push-connection identity
-// and the union of the DoT answers across every push connection, the
-// resolution the observed peer carries like a mediated peer does.
-type pushIdentityCapture struct {
+// pushConn is the record of one validated push connection: the address it
+// dialed, the identity that validated against the declared anchor, and the
+// DoT answers for the target, which the observed peer carries like a
+// mediated peer does.
+type pushConn struct {
+	dialed   netip.Addr
+	id       ObservedIdentity
 	resolved []netip.Addr
-	id       transport.ConnectionIdentity
-	mu       sync.Mutex
-	ok       bool
 }
 
-func (c *pushIdentityCapture) record(vc *transport.VerifiedConn) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.ok {
-		c.id = vc.Identity()
-		c.ok = true
+// pushCapture collects the record of every validated push connection
+// through one collector goroutine (ADR-052 D1, D3): the dial hook hands each
+// record over a channel, and only the collector appends. peer is the
+// authority every push connection dials, its port explicit, the key the
+// push is observed under. The collector runs until stop; a record handed
+// over after stop is dropped.
+type pushCapture struct {
+	records chan pushConn
+	asks    chan chan []pushConn
+	done    chan struct{}
+	peer    endpoint.Authority
+}
+
+// newPushCapture starts the collector of the push connections to peer.
+func newPushCapture(peer endpoint.Authority) *pushCapture {
+	c := &pushCapture{
+		records: make(chan pushConn),
+		asks:    make(chan chan []pushConn),
+		done:    make(chan struct{}),
+		peer:    peer,
 	}
-	for _, a := range vc.Resolved() {
-		c.resolved = appendUnique(c.resolved, a)
+	go c.collect()
+	return c
+}
+
+// collect is the collector goroutine, the only writer of the records. It
+// keeps them in arrival order and answers each ask with a copy.
+func (c *pushCapture) collect() {
+	var conns []pushConn
+	for {
+		select {
+		case r := <-c.records:
+			conns = append(conns, r)
+		case reply := <-c.asks:
+			reply <- slices.Clone(conns)
+		case <-c.done:
+			return
+		}
 	}
 }
 
-func (c *pushIdentityCapture) get() (transport.ConnectionIdentity, []netip.Addr, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.id, c.resolved, c.ok
+// record hands r to the collector, or drops it once stop has been called.
+func (c *pushCapture) record(r pushConn) {
+	select {
+	case c.records <- r:
+	case <-c.done:
+	}
+}
+
+// conns returns the records collected so far, in arrival order. It is
+// called before stop.
+func (c *pushCapture) conns() []pushConn {
+	reply := make(chan []pushConn, 1)
+	c.asks <- reply
+	return <-reply
+}
+
+// stop ends the collector. It is called once.
+func (c *pushCapture) stop() {
+	close(c.done)
 }
 
 // newRegistryTransport builds the trust-anchored round tripper every write
@@ -474,10 +519,11 @@ func (c *pushIdentityCapture) get() (transport.ConnectionIdentity, []netip.Addr,
 // DoT resolver and the TLS dial verifies the declared endpoint.Certificate anchor
 // against that name, a dial to any address other than the declared authority
 // is rejected -- a redirect off the target therefore fails instead of being
-// followed -- and a plaintext dial is rejected outright. The identity
-// observed on the verified handshake with the one permitted host is captured
-// for Sealed.ObservedPeers: the final dialed host is the attested host.
-func newRegistryTransport(target lane.DeployRegistryTarget, dialer *transport.Dialer, token lane.SecretString) (http.RoundTripper, *pushIdentityCapture, error) {
+// followed -- and a plaintext dial is rejected outright. The record of every
+// verified connection to the one permitted host is captured for
+// Sealed.ObservedPeers, under the authority it dials: the dialed host is the
+// attested host.
+func newRegistryTransport(target lane.DeployRegistryTarget, dialer *transport.Dialer, token lane.SecretString) (http.RoundTripper, *pushCapture, error) {
 	if target.Address.Host == "" {
 		return nil, nil, fmt.Errorf("registry target: host required")
 	}
@@ -496,7 +542,7 @@ func newRegistryTransport(target lane.DeployRegistryTarget, dialer *transport.Di
 		dialAddr.Port = &port
 	}
 	expected := string(dialAddr.Authority())
-	capture := &pushIdentityCapture{}
+	capture := newPushCapture(dialAddr.Authority())
 	base := &http.Transport{
 		DialTLSContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
 			if addr != expected {
@@ -506,7 +552,12 @@ func newRegistryTransport(target lane.DeployRegistryTarget, dialer *transport.Di
 			if dialErr != nil {
 				return nil, dialErr
 			}
-			capture.record(vc)
+			id := vc.Identity()
+			capture.record(pushConn{
+				dialed:   id.DialedAddr.Addr(),
+				id:       ObservedTLS{Type: "https", ServerCertFingerprint: id.LeafFingerprint},
+				resolved: vc.Resolved(),
+			})
 			return vc.Conn(), nil
 		},
 		DialContext: func(_ context.Context, _, addr string) (net.Conn, error) {
