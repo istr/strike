@@ -521,10 +521,10 @@ Direct dependencies:
 | `github.com/CycloneDX/cyclonedx-go` | CycloneDX SBOM generation |
 | `github.com/google/go-containerregistry` | OCI image manipulation |
 | `github.com/package-url/packageurl-go` | PURL construction for SBOM components |
+| `go.yaml.in/yaml/v3` | YAML parsing |
 | `golang.org/x/crypto` | scrypt KDF, NaCl secretbox |
 | `golang.org/x/net` | HTTP/2, network utilities |
 | `golang.org/x/sync` | Concurrency primitives |
-| `gopkg.in/yaml.v3` | YAML parsing |
 
 Adding a dependency requires:
 1. Justification that copying is not feasible.

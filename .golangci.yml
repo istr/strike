@@ -130,6 +130,8 @@ linters:
               desc: "use crypto/sha256 -- MD5 is not collision resistant"
             - pkg: crypto/sha1
               desc: "use crypto/sha256 -- SHA-1 is not collision resistant"
+            - pkg: gopkg.in/yaml.v3
+              desc: "use go.yaml.in/yaml/v3 -- gopkg.in/yaml.v3 is its unmaintained predecessor"
         no-direct-time:
           files:
             - $all
