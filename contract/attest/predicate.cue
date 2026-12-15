@@ -75,8 +75,8 @@ import (
 // ---------------------------------------------------------------------------
 
 #SLSAProvenanceStatement: {
-	"_type": "https://in-toto.io/Statement/v1" @go(Type)
-	subject: [#Subject, ...#Subject]
+	"_type":       "https://in-toto.io/Statement/v1" @go(Type)
+	subject:       [#Subject, ...#Subject]
 	predicateType: "https://slsa.dev/provenance/v1"
 	predicate:     #SLSAProvenancePredicate
 }
@@ -102,12 +102,12 @@ import (
 #StrikeExternalParameters: {
 	laneId:     primitive.#Identifier @go(LaneID)
 	laneDigest: primitive.#Digest
-	oidc:       #ProvenanceOIDC @go(OIDC)
+	oidc:       #ProvenanceOIDC       @go(OIDC)
 	peers?: {
-		[ID=primitive.#Identifier]: [endpoint.#Endpoint, ...endpoint.#Endpoint]
+		[primitive.#Identifier]: [endpoint.#Endpoint, ...endpoint.#Endpoint]
 	} & struct.MinFields(1) @go(Peers,type=map[primitive.Identifier][]endpoint.Endpoint)
 	observedPeers?: {
-		[Endpoint=endpoint.#Authority]: #ObservedPeer
+		[endpoint.#Authority]: #ObservedPeer
 	} & struct.MinFields(1) @go(ObservedPeers,type=map[endpoint.Authority]ObservedPeer)
 	resolver: #ResolverRecord
 	engine?:  endpoint.#Engine
@@ -133,7 +133,7 @@ import (
 // sha256 of its bytes. An element is a ResourceDescriptor in Go:
 // #ByproductName has no Go type, and its grammar is checked here.
 #SLSARunDetails: {
-	builder: #SLSABuilder
+	builder:     #SLSABuilder
 	byproducts?: [#ResourceDescriptor & {name: #ByproductName}, ...#ResourceDescriptor & {name: #ByproductName}] @go(Byproducts,type=[]ResourceDescriptor)
 }
 
@@ -171,10 +171,10 @@ import (
 // ---------------------------------------------------------------------------
 
 #EngineContextStatement: {
-	"_type": "https://in-toto.io/Statement/v1" @go(Type)
-	subject: [#Subject, ...#Subject]
+	"_type":       "https://in-toto.io/Statement/v1" @go(Type)
+	subject:       [#Subject, ...#Subject]
 	predicateType: "https://istr.dev/strike/predicates/engine-context/v1"
-	predicate?:    #EngineContextPredicate @go(Predicate,optional=nillable)
+	predicate?:    #EngineContextPredicate           @go(Predicate,optional=nillable)
 }
 
 // #EngineContextPredicate carries the Layer-E claim only: the engine-asserted
@@ -186,7 +186,7 @@ import (
 // statement.
 #EngineContextPredicate: {
 	peerAttribution: {
-		[ID=primitive.#Identifier]: [endpoint.#Authority, ...endpoint.#Authority]
+		[primitive.#Identifier]: [endpoint.#Authority, ...endpoint.#Authority]
 	} & struct.MinFields(1) @go(PeerAttribution,type=map[primitive.Identifier][]endpoint.Authority)
 }
 
@@ -200,8 +200,8 @@ import (
 // ---------------------------------------------------------------------------
 
 #InformationalStatement: {
-	"_type": "https://in-toto.io/Statement/v1" @go(Type)
-	subject: [#Subject, ...#Subject]
+	"_type":       "https://in-toto.io/Statement/v1" @go(Type)
+	subject:       [#Subject, ...#Subject]
 	predicateType: "https://istr.dev/strike/predicates/informational/v1"
 	predicate:     #InformationalPredicate
 }
@@ -247,10 +247,10 @@ import (
 // unchanged, as raw JSON, so the predicate hashes to the digest the sealed
 // statement names for "<artifact>/sbom/top-level" (#ByproductName).
 #SBOMStatement: {
-	"_type": "https://in-toto.io/Statement/v1" @go(Type)
-	subject: [#Subject, ...#Subject]
+	"_type":       "https://in-toto.io/Statement/v1" @go(Type)
+	subject:       [#Subject, ...#Subject]
 	predicateType: "https://cyclonedx.org/bom"
-	predicate:     #CycloneDXDocument @go(Predicate,type="encoding/json".RawMessage)
+	predicate:     #CycloneDXDocument                @go(Predicate,type="encoding/json".RawMessage)
 }
 
 // #CycloneDXDocument pins what strike fixes of a CycloneDX document: the

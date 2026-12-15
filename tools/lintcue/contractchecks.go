@@ -349,7 +349,7 @@ func isStringArm(e ast.Expr) bool {
 
 var goMapKeyRe = regexp.MustCompile(`type=map\[([^\]]+)\]`)
 
-var cuePatternKeyRe = regexp.MustCompile(`\[(?:[A-Za-z_]\w*=)?([^\]]+)\]:`)
+var cuePatternKeyRe = regexp.MustCompile(`\[([^\]]+)\]:`)
 
 // lossyMapKey reports a field whose CUE map declares a constrained key but whose
 // @go annotation redirects it to a plain-string Go key, dropping the grammar.

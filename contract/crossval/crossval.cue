@@ -49,7 +49,7 @@ import (
 		// PackSpec fields (subset used by AssembleImage). Absent when the pack
 		// adds no files, config or annotations to its base.
 		spec?: {
-			files?: [lane.#PackFile, ...lane.#PackFile]
+			files?:  [lane.#PackFile, ...lane.#PackFile]
 			config?: lane.#ImageConfig & struct.MinFields(1)
 			annotations?: {
 				[string]: string & !=""
@@ -171,7 +171,7 @@ import (
 		// output is undefined without it and it is an input to the boundary
 		// rather than a property of the harness.
 		front_key: endpoint.#HostKey
-		peers?: [endpoint.#Endpoint, ...endpoint.#Endpoint]
+		peers?:    [endpoint.#Endpoint, ...endpoint.#Endpoint]
 	}
 	// expected is absent for a peer set with no ssh peer: the boundary then
 	// renders nothing.

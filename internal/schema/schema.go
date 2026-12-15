@@ -27,9 +27,7 @@ import (
 // the module root from this package directory; TestModuleFileMatchesRepo
 // guards against drift.
 const moduleFile = `module: "github.com/istr/strike"
-language: {
-	version: "v0.16.0"
-}
+language: version: "v0.18.0"
 `
 
 var (

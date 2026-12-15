@@ -1,4 +1,2 @@
 module: "github.com/istr/strike"
-language: {
-	version: "v0.16.0"
-}
+language: version: "v0.18.0"

@@ -29,18 +29,18 @@ import (
 	// Distinct from `name`, which is human-display.
 	id: primitive.#Identifier @go(ID)
 	secrets?: {
-		[ID=primitive.#Identifier]: #SecretSource
+		[primitive.#Identifier]: #SecretSource
 	} & struct.MinFields(1) @go(Secrets,type=map["github.com/istr/strike/contract/primitive".Identifier]SecretSource)
-	steps: [#Step, ...#Step] @go(Steps)
-	resolver: endpoint.#DoT @go(Resolver)
-	oidc:     #OIDCConfig   @go(OIDC)
+	steps:    [#Step, ...#Step] @go(Steps)
+	resolver: endpoint.#DoT     @go(Resolver)
+	oidc:     #OIDCConfig       @go(OIDC)
 	// Keyless signing+verification config (ADR-040 3b, ADR-041). `endpoints`
 	// is required: every deploy attestation is produced through Fulcio, Rekor
 	// v2, and the TSA, fail-closed. `trustRoot` (inline replica) XOR
 	// `trustRootRef` (OCI digest) supplies the verification anchor; at most
 	// one, and -- forward-constraint for verify -- absence here means the
 	// anchor MUST come from --trust-root-ref, with NO implicit default.
-	keyless: #Keyless @go(Keyless)
+	keyless:          #Keyless                      @go(Keyless)
 	baseSbomSigners?: [#SBOMSigner, ...#SBOMSigner] @go(BaseSBOMSigners,optional=nillable)
 	// registries declares every registry the controller reads from inside a
 	// lane run, each with the storage hosts it redirects blob reads to. A
@@ -60,7 +60,7 @@ import (
 // digest pin (ADR-030 amendment 2026-11-06).
 #Registry: {
 	@go(Registry)
-	registry: endpoint.#ServerTLS @go(Registry)
+	registry:  endpoint.#ServerTLS                           @go(Registry)
 	storages?: [endpoint.#ServerTLS, ...endpoint.#ServerTLS] @go(Storages)
 }
 
@@ -155,14 +155,14 @@ import (
 	id:             primitive.#Identifier @go(ID)
 	image?:         primitive.#ImageRef   @go(Image,optional=nillable)
 	imageFromStep?: primitive.#Identifier @go(ImageFromStep,optional=nillable)
-	args?: [string, ...string] @go(Args)
+	args?:          [string, ...string]   @go(Args)
 	env?: {
 		[string]: string & !=""
 	} & struct.MinFields(1) @go(Env,type=map[string]string)
-	inputs?: [#InputRef, ...#InputRef] @go(Inputs)
+	inputs?:  [#InputRef, ...#InputRef]     @go(Inputs)
 	outputs?: [#FileOutput, ...#FileOutput] @go(Outputs)
-	secrets?: [#SecretRef, ...#SecretRef] @go(Secrets)
-	workdir?: primitive.#AbsPath @go(Workdir,optional=nillable)
+	secrets?: [#SecretRef, ...#SecretRef]   @go(Secrets)
+	workdir?: primitive.#AbsPath            @go(Workdir,optional=nillable)
 	// peers are the step's container-egress trust contracts (ADR-029): each
 	// declares a destination the step container may reach during execution,
 	// with the trust anchor strike uses to verify that destination's identity.
@@ -292,8 +292,8 @@ import (
 
 #PackSpec: {
 	@go(PackSpec)
-	base: primitive.#ImageRef @go(Base)
-	files?: [#PackFile, ...#PackFile] @go(Files)
+	base:    primitive.#ImageRef                @go(Base)
+	files?:  [#PackFile, ...#PackFile]          @go(Files)
 	config?: #ImageConfig & struct.MinFields(1) @go(Config,type=*ImageConfig)
 	annotations?: {
 		[string]: string & !=""
@@ -315,9 +315,9 @@ import (
 		[string]: string & !=""
 	} & struct.MinFields(1) @go(Env,type=map[string]string)
 	entrypoint?: [string, ...string] @go(Entrypoint)
-	cmd?: [string, ...string] @go(Cmd)
-	workdir?: primitive.#AbsPath  @go(Workdir,optional=nillable)
-	user?:    primitive.#UserSpec @go(User,optional=nillable)
+	cmd?:        [string, ...string] @go(Cmd)
+	workdir?:    primitive.#AbsPath  @go(Workdir,optional=nillable)
+	user?:       primitive.#UserSpec @go(User,optional=nillable)
 	labels?: {
 		[string]: string & !=""
 	} & struct.MinFields(1) @go(Labels,type=map[string]string)
@@ -334,7 +334,7 @@ import (
 	// from artifact name to the region it names (ADR-051 D9). Naming a
 	// region includes it in the SBOM set; omitting it excludes it.
 	artifacts?: {
-		[Name=primitive.#Identifier]: #ArtifactRef
+		[primitive.#Identifier]: #ArtifactRef
 	} & struct.MinFields(1) @go(Artifacts,type=map["github.com/istr/strike/contract/primitive".Identifier]ArtifactRef)
 	recording?: #StateRecording & struct.MinFields(1) @go(Recording,type=*StateRecording)
 }
@@ -428,19 +428,19 @@ import (
 	// required means the capture must run successfully for the recording to be
 	// valid -- execution success, not a drift reaction. strike takes no action
 	// on state differences (ADR-016); do not add policy fields here.
-	required: *true | bool @go(Required)
+	required: *true | bool            @go(Required)
 	captures: [#Capture, ...#Capture] @go(Captures)
 }
 
 #Capture: {
 	@go(Capture)
-	id:    primitive.#Identifier @go(ID)
-	image: primitive.#ImageRef   @go(Image)
-	command: [string, ...string] @go(Command)
+	id:      primitive.#Identifier @go(ID)
+	image:   primitive.#ImageRef   @go(Image)
+	command: [string, ...string]   @go(Command)
 	// peers bound the capture container's egress as #Step.peers bounds a
 	// step's (ADR-029, ADR-033).
-	peers?: [endpoint.#Endpoint, ...endpoint.#Endpoint] @go(Peers)
-	mounts?: [#CaptureMount, ...#CaptureMount] @go(Mounts)
+	peers?:  [endpoint.#Endpoint, ...endpoint.#Endpoint] @go(Peers)
+	mounts?: [#CaptureMount, ...#CaptureMount]           @go(Mounts)
 }
 
 #CaptureMount: {

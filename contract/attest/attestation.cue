@@ -78,7 +78,7 @@ import (
 	// address. The consumer-dereferenceable identity (C3 sealed boundary) is
 	// the pushed record below.
 	artifacts?: {
-		[ID=primitive.#Identifier]: record.#Artifact
+		[primitive.#Identifier]: record.#Artifact
 	} & struct.MinFields(1) @go(Artifacts,type=map[primitive.Identifier]record.Artifact)
 
 	// pushed is the artifact as the registry serves it: the manifest digest
@@ -96,7 +96,7 @@ import (
 	// peers maps step name to the network peer declarations attached to
 	// that step. Declared, lane-anchored.
 	peers?: {
-		[ID=primitive.#Identifier]: [endpoint.#Endpoint, ...endpoint.#Endpoint]
+		[primitive.#Identifier]: [endpoint.#Endpoint, ...endpoint.#Endpoint]
 	} & struct.MinFields(1) @go(Peers,type=map[primitive.Identifier][]endpoint.Endpoint)
 
 	// engine carries the CP-observed connection facts about the engine.
@@ -112,7 +112,7 @@ import (
 	// (Layer V). No step attribution: which step reached a peer is an
 	// engine-asserted fact and lives in engineDependent.peerAttribution.
 	observedPeers?: {
-		[Endpoint=endpoint.#Authority]: #ObservedPeer
+		[endpoint.#Authority]: #ObservedPeer
 	} & struct.MinFields(1) @go(ObservedPeers,type=map[endpoint.Authority]ObservedPeer)
 }
 
@@ -182,7 +182,7 @@ import (
 // ObservedTLS is a validated HTTPS server identity. serverCertFingerprint is
 // the SHA-256 of the leaf certificate that matched the declared anchor.
 #ObservedTLS: {
-	endpoint.#ObservedTLSServer
+	endpoint.#ObservedTLSServer...
 	type!: "https" @go(Type,type=endpoint.CarriageType)
 }
 
@@ -208,7 +208,7 @@ import (
 	// Engine-asserted (Layer E). Each list is a set in the order
 	// #ObservedPeer states.
 	peerAttribution: {
-		[ID=primitive.#Identifier]: [endpoint.#Authority, ...endpoint.#Authority]
+		[primitive.#Identifier]: [endpoint.#Authority, ...endpoint.#Authority]
 	} & struct.MinFields(1) @go(PeerAttribution,type=map[primitive.Identifier][]endpoint.Authority)
 }
 
@@ -265,7 +265,7 @@ import (
 // ---------------------------------------------------------------------------
 
 #ResolverRecord: {
-	endpoint.#ObservedTLSServer
+	endpoint.#ObservedTLSServer...
 
 	// host is the resolver's authentication domain name and port, packed as
 	// "adn:port". It is the identity the handshake verified, never the address

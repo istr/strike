@@ -45,7 +45,7 @@ import "github.com/istr/strike/contract/primitive"
 #DSSEEnvelope: {
 	payloadType: "application/vnd.in-toto+json"
 	payload:     primitive.#Base64
-	signatures: [{sig: primitive.#Base64}]
+	signatures:  [{sig: primitive.#Base64}]
 }
 
 // #TransparencyLogEntry is the Rekor v2 inclusion record. integratedTime and
@@ -58,16 +58,16 @@ import "github.com/istr/strike/contract/primitive"
 	// single-leaf inclusion proof has no sibling hashes (omitted). treeSize is
 	// always >= 1 for a non-empty log, so it is never omitted.
 	logIndex?: #Int64String
-	logId: {keyId: primitive.#Base64}
+	logId:     {keyId: primitive.#Base64}
 	kindVersion: {
 		kind:    string & !=""
 		version: string & !=""
 	}
 	inclusionProof: {
-		logIndex?: #Int64String
-		rootHash:  primitive.#Base64
-		treeSize:  #Int64String
-		hashes?: [primitive.#Base64, ...primitive.#Base64]
+		logIndex?:  #Int64String
+		rootHash:   primitive.#Base64
+		treeSize:   #Int64String
+		hashes?:    [primitive.#Base64, ...primitive.#Base64]
 		checkpoint: {envelope: string & !=""}
 	}
 	canonicalizedBody: primitive.#Base64

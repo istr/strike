@@ -11,7 +11,6 @@ import (
 	"github.com/istr/strike/internal/deploy"
 	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/primitive"
-	"github.com/istr/strike/internal/provenance"
 	"github.com/istr/strike/internal/record"
 	"github.com/istr/strike/internal/testutil"
 	"github.com/istr/strike/test/crossval"
@@ -26,13 +25,11 @@ func TestValidateAttestation_Valid(t *testing.T) {
 				"image": {Digest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
 			},
 			Resolver: sealedResolver(),
-			Peers:    map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 		Informational: &deploy.Informational{
 			Timestamp:       primitive.Timestamp(clock.Unix(0, 0).UTC().Format(clock.RFC3339)),
 			PreStateDigest:  primitive.DigestFromHex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
 			PostStateDigest: primitive.DigestFromHex("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
-			Provenance:      []provenance.Record{},
 		},
 	}
 
@@ -56,7 +53,6 @@ func TestValidateAttestation_WithEngine(t *testing.T) {
 				ServerCertFingerprint: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
 			},
 			Resolver: sealedResolver(),
-			Peers:    map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 		Informational: &deploy.Informational{
 			Timestamp:       primitive.Timestamp(clock.Unix(0, 0).UTC().Format(clock.RFC3339)),
@@ -66,7 +62,6 @@ func TestValidateAttestation_WithEngine(t *testing.T) {
 				Rootless: &rootless,
 				Version:  "5.3.1",
 			},
-			Provenance: []provenance.Record{},
 		},
 	}
 
@@ -80,18 +75,15 @@ func TestValidateAttestation_InvalidEngineConnectionType(t *testing.T) {
 		Sealed: deploy.Sealed{
 			LaneID:     "test-lane",
 			LaneDigest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-			Artifacts:  map[primitive.Identifier]record.Artifact{},
 			Engine: endpoint.EngineTLS{
 				Type: "plaintext", // not in enum
 			},
 			Resolver: sealedResolver(),
-			Peers:    map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 		Informational: &deploy.Informational{
 			Timestamp:       primitive.Timestamp(clock.Unix(0, 0).UTC().Format(clock.RFC3339)),
 			PreStateDigest:  primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
 			PostStateDigest: primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-			Provenance:      []provenance.Record{},
 		},
 	}
 
@@ -106,15 +98,12 @@ func TestValidateAttestation_EmptyDigestsAllowed(t *testing.T) {
 		Sealed: deploy.Sealed{
 			LaneID:     "test-lane",
 			LaneDigest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-			Artifacts:  map[primitive.Identifier]record.Artifact{},
 			Resolver:   sealedResolver(),
-			Peers:      map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 		Informational: &deploy.Informational{
 			Timestamp:       primitive.Timestamp(clock.Unix(0, 0).UTC().Format(clock.RFC3339)),
 			PreStateDigest:  primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
 			PostStateDigest: primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-			Provenance:      []provenance.Record{},
 		},
 	}
 
@@ -190,7 +179,6 @@ func TestValidateAttestation_WithResolverRecord(t *testing.T) {
 		Sealed: deploy.Sealed{
 			LaneID:     "test-lane",
 			LaneDigest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-			Artifacts:  map[primitive.Identifier]record.Artifact{},
 			Resolver: deploy.ResolverRecord{
 				Host:                  "one.one.one.one:853",
 				DialedIP:              "1.1.1.1",
@@ -198,13 +186,11 @@ func TestValidateAttestation_WithResolverRecord(t *testing.T) {
 				TLSVersion:            "TLS 1.3",
 				CipherSuite:           "TLS_AES_128_GCM_SHA256",
 			},
-			Peers: map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 		Informational: &deploy.Informational{
 			Timestamp:       primitive.Timestamp(clock.Unix(0, 0).UTC().Format(clock.RFC3339)),
 			PreStateDigest:  primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
 			PostStateDigest: primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-			Provenance:      []provenance.Record{},
 		},
 	}
 
@@ -248,7 +234,6 @@ func TestValidateAttestation_WithPeers(t *testing.T) {
 			Timestamp:       primitive.Timestamp(clock.Unix(0, 0).UTC().Format(clock.RFC3339)),
 			PreStateDigest:  primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
 			PostStateDigest: primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-			Provenance:      []provenance.Record{},
 		},
 	}
 
@@ -278,7 +263,6 @@ func TestValidateAttestation_InvalidPeer(t *testing.T) {
 			Timestamp:       primitive.Timestamp(clock.Unix(0, 0).UTC().Format(clock.RFC3339)),
 			PreStateDigest:  primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
 			PostStateDigest: primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-			Provenance:      []provenance.Record{},
 		},
 	}
 

@@ -10,7 +10,6 @@ import (
 	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/lane"
 	"github.com/istr/strike/internal/primitive"
-	"github.com/istr/strike/internal/provenance"
 	"github.com/istr/strike/internal/record"
 )
 
@@ -27,7 +26,6 @@ func TestProjectStatements(t *testing.T) {
 				"a-image": {Digest: primitive.DigestFromHex(strings.Repeat("a", 64))},
 			},
 			Resolver: deploy.ResolverRecord{Host: "one.one.one.one:853", DialedIP: "1.1.1.1"},
-			Peers:    map[primitive.Identifier][]endpoint.Endpoint{},
 			Engine:   endpoint.EngineTLS{Type: "tls", CATrustType: "pinned", ServerCertFingerprint: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
 		},
 		EngineDependent: &deploy.EngineDependent{
@@ -38,7 +36,6 @@ func TestProjectStatements(t *testing.T) {
 			EngineMetadata:  &deploy.EngineMetadata{Rootless: &rootless, Version: "5.3.1"},
 			PreStateDigest:  preState,
 			PostStateDigest: postState,
-			Provenance:      []provenance.Record{},
 		},
 	}
 	oidc := lane.OIDCConfig{Issuer: endpoint.MustParseURL("https://idp.example.com"), Identity: "deployer@example.com"}
@@ -117,7 +114,6 @@ func TestProjectStatementsPushed(t *testing.T) {
 			},
 			Pushed:   &deploy.PushedArtifact{Registry: "registry.example.com", Repository: "demo/app", Digest: "sha256:" + pushed},
 			Resolver: sealedResolver(),
-			Peers:    map[primitive.Identifier][]endpoint.Endpoint{},
 		},
 	}
 	oidc := lane.OIDCConfig{Issuer: endpoint.MustParseURL("https://idp.example.com"), Identity: "deployer@example.com"}

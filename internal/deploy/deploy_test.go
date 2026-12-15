@@ -46,7 +46,6 @@ import (
 	"github.com/istr/strike/internal/lane"
 	"github.com/istr/strike/internal/output"
 	"github.com/istr/strike/internal/primitive"
-	"github.com/istr/strike/internal/provenance"
 	"github.com/istr/strike/internal/record"
 	"github.com/istr/strike/internal/registry/regtest"
 	"github.com/istr/strike/internal/testutil"
@@ -281,7 +280,6 @@ func TestAttestationJSON(t *testing.T) {
 		Informational: &deploy.Informational{
 			PreStateDigest:  primitive.DigestFromHex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
 			PostStateDigest: primitive.DigestFromHex("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
-			Provenance:      []provenance.Record{},
 		},
 	}
 
@@ -1316,15 +1314,12 @@ func deployStep(t *testing.T, method lane.DeployMethod) *lane.Step {
 func TestValidateAttestation_InvalidLaneID(t *testing.T) {
 	att := &deploy.Attestation{
 		Sealed: deploy.Sealed{
-			LaneID:    "INVALID_LANE_ID",
-			Artifacts: map[primitive.Identifier]record.Artifact{},
-			Peers:     map[primitive.Identifier][]endpoint.Endpoint{},
+			LaneID: "INVALID_LANE_ID",
 		},
 		Informational: &deploy.Informational{
 			Timestamp:       primitive.Timestamp(clock.Unix(0, 0).UTC().Format(clock.RFC3339)),
 			PreStateDigest:  primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
 			PostStateDigest: primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-			Provenance:      []provenance.Record{},
 		},
 	}
 

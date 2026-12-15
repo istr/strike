@@ -9,7 +9,6 @@ import (
 	"github.com/istr/strike/internal/deploy"
 	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/primitive"
-	"github.com/istr/strike/internal/provenance"
 	"github.com/istr/strike/internal/schema"
 )
 
@@ -44,7 +43,6 @@ func TestSLSAProvenanceStatement_Valid(t *testing.T) {
 					LaneID:     "demo",
 					LaneDigest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 					OIDC:       deploy.ProvenanceOIDC{Issuer: endpoint.MustParseURL("https://idp.example.com"), Identity: "strike@example.com"},
-					Peers:      map[primitive.Identifier][]endpoint.Endpoint{},
 					Resolver:   sealedResolver(),
 				},
 			},
@@ -67,7 +65,6 @@ func TestInformationalStatement_Valid(t *testing.T) {
 			Timestamp:       primitive.Timestamp(clock.Unix(0, 0).UTC().Format(clock.RFC3339)),
 			PreStateDigest:  primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
 			PostStateDigest: primitive.DigestFromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-			Provenance:      []provenance.Record{},
 		},
 	}
 	data, err := json.Marshal(stmt)

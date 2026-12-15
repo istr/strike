@@ -3,7 +3,7 @@ module github.com/istr/strike
 go 1.27.5
 
 require (
-	cuelang.org/go v0.17.1
+	cuelang.org/go v0.18.0
 	github.com/CycloneDX/cyclonedx-go v0.12.0
 	github.com/digitorus/pkcs7 v0.0.0-20261207145846-7cfcfa4eef35
 	github.com/digitorus/timestamp v0.0.0-20260914073129-b4b58b92aa51
@@ -60,6 +60,7 @@ require (
 	github.com/go-openapi/swag/yamlutils v0.30.0 // indirect
 	github.com/go-openapi/validate v1.0.4 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
+	github.com/goccy/go-yaml v1.19.3-0.20260407131736-edee2f91616c // indirect
 	github.com/google/certificate-transparency-go v1.5.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect

@@ -9,7 +9,6 @@ import (
 	"github.com/istr/strike/internal/deploy"
 	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/primitive"
-	"github.com/istr/strike/internal/record"
 	"github.com/istr/strike/internal/testutil"
 )
 
@@ -62,8 +61,6 @@ func TestSealed_UnmarshalEngine(t *testing.T) {
 	orig := deploy.Sealed{
 		LaneID:     "demo",
 		LaneDigest: "",
-		Artifacts:  map[primitive.Identifier]record.Artifact{},
-		Peers:      map[primitive.Identifier][]endpoint.Endpoint{},
 		Engine: endpoint.EngineMTLS{
 			Type:                  "mtls",
 			CATrustType:           "pinned",

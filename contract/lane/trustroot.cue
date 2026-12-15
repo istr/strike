@@ -19,13 +19,13 @@ import "github.com/istr/strike/contract/primitive"
 
 #TrustedRootReplica: {
 	@go(TrustedRootReplica)
-	mediaType?: string & !="" @go(MediaType)
-	tlogs: [#TransparencyLogReplica, ...#TransparencyLogReplica] @go(Tlogs)
+	mediaType?: string & !=""                                         @go(MediaType)
+	tlogs:      [#TransparencyLogReplica, ...#TransparencyLogReplica] @go(Tlogs)
 	// Required: a trust root with no certificate-transparency log is not
 	// material this verifier can use, and ParseTrustedRoot rejects it.
-	ctlogs: [#TransparencyLogReplica, ...#TransparencyLogReplica] @go(Ctlogs)
-	certificateAuthorities: [#CertAuthorityReplica, ...#CertAuthorityReplica] @go(CertificateAuthorities)
-	timestampAuthorities: [#CertAuthorityReplica, ...#CertAuthorityReplica] @go(TimestampAuthorities)
+	ctlogs:                 [#TransparencyLogReplica, ...#TransparencyLogReplica] @go(Ctlogs)
+	certificateAuthorities: [#CertAuthorityReplica, ...#CertAuthorityReplica]     @go(CertificateAuthorities)
+	timestampAuthorities:   [#CertAuthorityReplica, ...#CertAuthorityReplica]     @go(TimestampAuthorities)
 }
 
 // One transparency-log instance. tlogs and ctlogs are the same upstream
@@ -40,16 +40,16 @@ import "github.com/istr/strike/contract/primitive"
 	baseUrl?:       string & !="" @go(BaseURL)
 	hashAlgorithm?: string & !="" @go(HashAlgorithm)
 	publicKey: {
-		rawBytes:    primitive.#Base64 @go(RawBytes)
-		keyDetails?: string & !=""     @go(KeyDetails)
-		validFor?: {start: string & !="" @go(Start), end?: string & !="" @go(End)} @go(ValidFor,optional=nillable)
+		rawBytes:    primitive.#Base64                                               @go(RawBytes)
+		keyDetails?: string & !=""                                                   @go(KeyDetails)
+		validFor?:   {start: string & !="" @go(Start), end?: string & !="" @go(End)} @go(ValidFor,optional=nillable)
 	} @go(PublicKey)
 	logId: {keyId: primitive.#Base64 @go(KeyID)}
 }
 
 #CertAuthorityReplica: {
 	@go(CertAuthorityReplica)
-	uri?: string & !="" @go(URI)
+	uri?:      string & !=""                                                                                                                   @go(URI)
 	certChain: {certificates: [{rawBytes: primitive.#Base64 @go(RawBytes)}, ...{rawBytes: primitive.#Base64 @go(RawBytes)}] @go(Certificates)} @go(CertChain)
-	validFor?: {start: string & !="" @go(Start), end?: string & !="" @go(End)} @go(ValidFor,optional=nillable)
+	validFor?: {start: string & !="" @go(Start), end?: string & !="" @go(End)}                                                                 @go(ValidFor,optional=nillable)
 }

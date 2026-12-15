@@ -371,3 +371,32 @@ column above is the snapshot at ratification.
 >    `git rev-parse <commit>:contract/attest` against that commit's tree.
 >    Every later change to `contract/attest` is the beta-blocking
 >    ratification event the declaration describes.
+
+> **2026-12-15, riding
+> [ADR-050](ADR-050-cue-cli-as-go-tool-dependency.md) and
+> [ADR-049](ADR-049-type-discipline-internal-seams.md):**
+>
+> 1. The commit that carries this amendment changes `contract/attest`
+>    without changing its wire, and is not a freeze event. It moves
+>    `cuelang.org/go` and the language version of the CUE module to
+>    v0.18.0. The unused map-key aliases go; a definition embedded in a
+>    definition is written as a spread, which keeps its meaning under the
+>    strict embedding of that version; and the files take the layout of
+>    its formatter. Every cross-validation vector and every golden
+>    statement gets the verdict it got before.
+> 2. The generated Go writes `omitzero` where it wrote `omitempty`, so an
+>    optional map or list is absent only when it is nil. The producers
+>    leave such a field nil when it would be empty (rule (6) of ADR-049;
+>    the entry of 2026-12-15 riding ADR-052), and the bytes of a deploy
+>    without an observed connection stay as the test pins them. The
+>    contract now needs CUE v0.18.0 or later to evaluate.
+> 3. `contract/endpoint` changes the same way and reaches the attest wire
+>    through an import. The comparison the freeze declaration names does
+>    not see it; that gap is owned by item-0193. The signed goldens are
+>    regenerated next, under CUE v0.18, as the entry of 2026-12-14
+>    records.
+> 4. The frozen baseline is `contract/attest` as of the commit that
+>    carries this amendment. A verifier of the freeze declaration compares
+>    `git rev-parse <commit>:contract/attest` against that commit's tree.
+>    Every later change to `contract/attest` is the beta-blocking
+>    ratification event the declaration describes.

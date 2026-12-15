@@ -67,15 +67,15 @@ _goOffline: {
 }
 
 _modcacheInput: {
-	from: {step: "fetch", output: "modcache"}
+	from:  {step: "fetch", output: "modcache"}
 	mount: "/gomodcache"
 }
 
 _build: {
-	image: _goImage
-	args: ["-C", "/work/src/tree", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", "/work/src/strike", "./cmd/strike"]
+	image:   _goImage
+	args:    ["-C", "/work/src/tree", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", "/work/src/strike", "./cmd/strike"]
 	workdir: "/work"
-	env: _goOffline & {CGO_ENABLED: "0"}
+	env:     _goOffline & {CGO_ENABLED: "0"}
 	inputs: [
 		{from: {step: "generate", output: "tree"}, mount: "/work/src/tree"},
 		_modcacheInput,
@@ -86,7 +86,7 @@ _build: {
 _pack: {
 	_from: string
 	pack: {
-		base: _staticImage
+		base:  _staticImage
 		files: [{from: {step: _from, output: "binary"}, dest: "/usr/bin/strike", mode: 0o755}]
 	}
 }
@@ -114,8 +114,8 @@ out: lane.#Lane & {
 	}
 	keyless: endpoints: {
 		fulcio: {url: "https://fulcio.127.0.0.1.sslip.io:5555", trust: cert: _caddyRoot}
-		rekor: {url: "https://rekor.127.0.0.1.sslip.io:3003", trust: cert: _caddyRoot}
-		tsa: {url: "https://tsa.127.0.0.1.sslip.io:3004", trust: cert: _caddyRoot}
+		rekor:  {url: "https://rekor.127.0.0.1.sslip.io:3003", trust: cert: _caddyRoot}
+		tsa:    {url: "https://tsa.127.0.0.1.sslip.io:3004", trust: cert: _caddyRoot}
 	}
 	registries: [{
 		registry: {host: "cgr.dev", trust: cert: _rootGTSR1}
@@ -126,9 +126,9 @@ out: lane.#Lane & {
 		{
 			// The committer and author identity keep git from deriving one
 			// from the container hostname, which would be a DNS query.
-			id:    "source"
-			image: "cgr.dev/chainguard/git@sha256:51d2c18b138513d8c67a0e42112dfbb225e8ab9a687878137b9f1efd741f42c0"
-			args: ["clone", "--revision=" + _revision, "--depth=1", "--separate-git-dir=/out/git", "https://github.com/istr/strike", "/out/tree"]
+			id:      "source"
+			image:   "cgr.dev/chainguard/git@sha256:51d2c18b138513d8c67a0e42112dfbb225e8ab9a687878137b9f1efd741f42c0"
+			args:    ["clone", "--revision=" + _revision, "--depth=1", "--separate-git-dir=/out/git", "https://github.com/istr/strike", "/out/tree"]
 			workdir: "/out"
 			env: {
 				GIT_COMMITTER_NAME:  "strike"
@@ -136,7 +136,7 @@ out: lane.#Lane & {
 				GIT_AUTHOR_NAME:     "strike"
 				GIT_AUTHOR_EMAIL:    "strike@invalid"
 			}
-			peers: [{type: "https", host: "github.com", trust: cert: _rootGitHub}]
+			peers:   [{type: "https", host: "github.com", trust: cert: _rootGitHub}]
 			outputs: [{id: "tree", type: "directory", path: "tree"}]
 		},
 		{
@@ -144,9 +144,9 @@ out: lane.#Lane & {
 			// by redirect, so this step declares both hosts. The checksum
 			// database is not declared: go.sum covers every module, and a
 			// gap fails the step instead of being filled from the network.
-			id:    "fetch"
-			image: _goImage
-			args: ["-C", "/work/src/tree", "mod", "download", "-x"]
+			id:      "fetch"
+			image:   _goImage
+			args:    ["-C", "/work/src/tree", "mod", "download", "-x"]
 			workdir: "/work"
 			env: {
 				GOTOOLCHAIN: "local"
@@ -163,9 +163,9 @@ out: lane.#Lane & {
 			outputs: [{id: "modcache", type: "directory", path: "src/gomodcache"}]
 		},
 		{
-			id:    "generate"
-			image: _goImage
-			args: ["-C", "/work/src/tree", "generate", "./contract"]
+			id:      "generate"
+			image:   _goImage
+			args:    ["-C", "/work/src/tree", "generate", "./contract"]
 			workdir: "/work"
 			env:     _goOffline
 			inputs: [
@@ -188,7 +188,7 @@ out: lane.#Lane & {
 						type: "https"
 						host: "registry.127.0.0.1.sslip.io:5443"
 						trust: cert: _caddyRoot
-						name: "istr/strike"
+						name:       "istr/strike"
 						credential: {type: "bearer", token: "registry-token"}
 					}
 				}

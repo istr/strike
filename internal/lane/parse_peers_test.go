@@ -60,7 +60,7 @@ func TestParse_PeersReject(t *testing.T) {
 		{"invalid_resolver_ip_not_canonical.yaml", "not canonical"},
 		{"invalid_resolver_adn_is_ip.yaml", "adn"},
 		{"invalid_resolver_leaf_trust.yaml", "rootca"},
-		{"invalid_ssh_invalid_key_type.yaml", "type"},
+		{"invalid_ssh_invalid_key_type.yaml", "keyType"},
 		{"invalid_ssh_key_with_pem_armor.yaml", "key"},
 		{"invalid_ssh_hashed_known_hosts.yaml", "key"},
 	}

@@ -184,7 +184,7 @@ Why the exactness: `AI-ORCHESTRATION.md#why-the-instruction-file-is-a-contract`.
    The three pathspecs are the generated-output lines of `.gitignore`; a
    change to one changes the other. A claim that an edit leaves generated
    output unchanged compares two such generations, at the pin and after the
-   edit: even a bare `?` marker changes a generated JSON tag (`omitempty`).
+   edit: even a bare `?` marker changes a generated JSON tag (`omitzero`).
 
 ## The execution profile is part of the contract
 

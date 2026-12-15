@@ -70,10 +70,10 @@ func TestLossyMapKey(t *testing.T) {
 		src  string
 		want bool
 	}{
-		{"lossy", `s: {[ID=primitive.#Identifier]: T} @go(S,type=map[string]T)`, true},
-		{"preserved", `p: {[ID=primitive.#Identifier]: T} @go(P,type=map[primitive.Identifier]T)`, false},
+		{"lossy", `s: {[primitive.#Identifier]: T} @go(S,type=map[string]T)`, true},
+		{"preserved", `p: {[primitive.#Identifier]: T} @go(P,type=map[primitive.Identifier]T)`, false},
 		{"plain", `e: {[string]: string} @go(E)`, false},
-		{"noattr", `n: {[ID=primitive.#Identifier]: T}`, false},
+		{"noattr", `n: {[primitive.#Identifier]: T}`, false},
 	}
 	for _, c := range cases {
 		_, got := lossyMapKey(firstField(t, c.src))

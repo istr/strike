@@ -116,9 +116,9 @@ layerOf: {
 // per-field map below additionally pins each field's published home.
 sections: [string]: {layer: #TrustLayer, statement: #PublishedIn}
 sections: {
-	sealed: {layer: "sealed", statement: "slsa-provenance"}
+	sealed:          {layer: "sealed", statement: "slsa-provenance"}
 	engineDependent: {layer: "engine-dependent", statement: "engine-context"}
-	informational: {layer: "informational", statement: "informational"}
+	informational:   {layer: "informational", statement: "informational"}
 }
 
 // Per-field map. Key = stable logical field id (path-independent), so the same fact
@@ -128,28 +128,28 @@ sections: {
 fields: [string]: #Entry
 fields: {
 	// ---- V: CP-sealed canonical bytes (cpSealed) ----
-	laneId: {provenance: "cpSealed", internal: "sealed.laneId", published: "slsa-provenance", rationale: "declared lane scalar"}
+	laneId:     {provenance: "cpSealed", internal: "sealed.laneId", published: "slsa-provenance", rationale: "declared lane scalar"}
 	laneDigest: {provenance: "cpSealed", internal: "sealed.laneDigest", published: "slsa-provenance", rationale: "CP hashes the lane file itself (data CP holds)"}
-	oidc: {provenance: "cpSealed", published: "slsa-provenance", rationale: "declared signing identity; injected at sign time from lane OIDC config (absent from the collect-model)"}
-	peers: {provenance: "cpSealed", internal: "sealed.peers", published: "slsa-provenance", rationale: "declared, lane-anchored"}
+	oidc:       {provenance: "cpSealed", published: "slsa-provenance", rationale: "declared signing identity; injected at sign time from lane OIDC config (absent from the collect-model)"}
+	peers:      {provenance: "cpSealed", internal: "sealed.peers", published: "slsa-provenance", rationale: "declared, lane-anchored"}
 
 	// ---- V: CP-verified external observations (cpObserved) ----
-	resolver: {provenance: "cpObserved", hardenedByDeclaration: true, internal: "sealed.resolver", published: "slsa-provenance", rationale: "CP-observed resolver TLS identity at the pre-flight handshake (front-observed), pinned per the lane"}
-	engine: {provenance: "cpObserved", internal: "sealed.engine", published: "slsa-provenance", rationale: "CP-observed engine connection facts (#Engine); NOT the self-report. Observed but not yet declaration-hardened"}
+	resolver:      {provenance: "cpObserved", hardenedByDeclaration: true, internal: "sealed.resolver", published: "slsa-provenance", rationale: "CP-observed resolver TLS identity at the pre-flight handshake (front-observed), pinned per the lane"}
+	engine:        {provenance: "cpObserved", internal: "sealed.engine", published: "slsa-provenance", rationale: "CP-observed engine connection facts (#Engine); NOT the self-report. Observed but not yet declaration-hardened"}
 	observedPeers: {provenance: "cpObserved", hardenedByDeclaration: true, internal: "sealed.observedPeers", published: "slsa-provenance", rationale: "CP-validated peer identity, dialed and verified per the lane spec (front-observed)"}
 
 	// ---- V: CP-sealed artifact outputs (cpSealed) ----
 	pushedArtifact: {provenance: "cpSealed", internal: "sealed.pushed", published: "slsa-provenance", rationale: "CP-computed manifest digest of the bytes CP wrote to the registry, plus the address they are served from; consumer-dereferenceable by D (C3); -> subject"}
 	artifactDigest: {provenance: "cpSealed", internal: "sealed.artifacts[].digest", published: "slsa-provenance", rationale: "produced content identity CP verified the engine export against; a local identity, not a registry address; -> byproducts"}
-	artifactSBOM: {provenance: "cpSealed", internal: "sealed.artifacts[].sbom", published: "slsa-provenance", rationale: "SBOM produced in-process from bytes CP holds; document also emitted as its own OCI referrer"}
+	artifactSBOM:   {provenance: "cpSealed", internal: "sealed.artifacts[].sbom", published: "slsa-provenance", rationale: "SBOM produced in-process from bytes CP holds; document also emitted as its own OCI referrer"}
 
 	// ---- E: engine chain assertion (engineChainAssertion) ----
 	peerAttribution: {provenance: "engineChainAssertion", internal: "engineDependent.peerAttribution", published: "engine-context", rationale: "engine-asserted step<->peer binding; not sound against a malicious engine (C1)"}
 
 	// ---- informational: no trust claim ----
-	timestamp: {provenance: "hostAsserted", internal: "informational.timestamp", published: "informational", rationale: "host wall-clock at deploy start, trusted not verified; the RFC3161 TSA token is the trusted time"}
-	engineMetadata: {provenance: "engineSelfReport", internal: "informational.engineMetadata", published: "informational", rationale: "engine self-report (version, rootless); does not participate in the source-to-deploy chain"}
-	preStateDigest: {provenance: "containerProduced", internal: "informational.preStateDigest", published: "informational", rationale: "container-produced, engine-relayed; CP's hash transports the bytes, it does not lift them out of the container-asserted class"}
+	timestamp:       {provenance: "hostAsserted", internal: "informational.timestamp", published: "informational", rationale: "host wall-clock at deploy start, trusted not verified; the RFC3161 TSA token is the trusted time"}
+	engineMetadata:  {provenance: "engineSelfReport", internal: "informational.engineMetadata", published: "informational", rationale: "engine self-report (version, rootless); does not participate in the source-to-deploy chain"}
+	preStateDigest:  {provenance: "containerProduced", internal: "informational.preStateDigest", published: "informational", rationale: "container-produced, engine-relayed; CP's hash transports the bytes, it does not lift them out of the container-asserted class"}
 	postStateDigest: {provenance: "containerProduced", internal: "informational.postStateDigest", published: "informational", rationale: "symmetric to preStateDigest"}
-	provenance: {provenance: "containerProduced", internal: "informational.provenance", published: "informational", rationale: "container-written source-provenance records, engine-relayed; audit/IoC only, never gating"}
+	provenance:      {provenance: "containerProduced", internal: "informational.provenance", published: "informational", rationale: "container-written source-provenance records, engine-relayed; audit/IoC only, never gating"}
 }
