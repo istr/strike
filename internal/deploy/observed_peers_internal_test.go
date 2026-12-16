@@ -18,11 +18,12 @@ import (
 	"github.com/istr/strike/internal/transport"
 )
 
-// observedPeersLane builds a three-step lane -- a build step carrying peers, a
-// pack step that packs its directory output, and a deploy step that names the
-// pack step -- and returns the built DAG, its step index and a runtime.
-// The deploy method is irrelevant here: collectObservedPeers reads recorded
-// connections and declared peers, never the method.
+// observedPeersLane builds a four-step lane -- a build and a fetch step that
+// carry the same peers, a pack step that packs their directory outputs, and a
+// deploy step that names the pack step -- and returns the built DAG, its step
+// index and a runtime. The deploy method is irrelevant here:
+// collectObservedPeers reads recorded connections and declared peers, never
+// the method.
 func observedPeersLane(t *testing.T, peers []endpoint.Endpoint) (*lane.DAG, map[primitive.Identifier]*lane.Step, *lane.Runtime) {
 	t.Helper()
 	p := &lane.Lane{
@@ -39,10 +40,20 @@ func observedPeersLane(t *testing.T, peers []endpoint.Endpoint) (*lane.DAG, map[
 				Peers:   peers,
 			},
 			{
+				ID:      "fetch",
+				Image:   primitive.ImageRefPtr("alpine:3.20"),
+				Args:    []string{"echo", "ok"},
+				Outputs: []lane.FileOutput{{ID: "tree"}},
+				Peers:   peers,
+			},
+			{
 				ID: "pack",
 				Pack: &lane.PackSpec{
-					Base:  "alpine:3.20",
-					Files: []lane.PackFile{{From: lane.OutputRef{Step: "build", Output: "tree"}, Dest: "/tree"}},
+					Base: "alpine:3.20",
+					Files: []lane.PackFile{
+						{From: lane.OutputRef{Step: "build", Output: "tree"}, Dest: "/tree"},
+						{From: lane.OutputRef{Step: "fetch", Output: "tree"}, Dest: "/fetched"},
+					},
 				},
 			},
 			{
@@ -261,15 +272,16 @@ func TestCollectObservedPeers_RecordsEveryIdentity(t *testing.T) {
 	}
 }
 
-// foldAttestation folds build, the records of the build step, and units, the
-// records of the deploy step's own units, into the attestation of the deploy
-// step of observedPeersLane. It returns the canonical bytes of the
-// attestation, whose digest the deploy records, followed by the payloads of
-// the statements the deploy signs.
-func foldAttestation(t *testing.T, peers []endpoint.Endpoint, build capsule.Records, units []capsule.Records) [][]byte {
+// foldAttestation folds build and fetch, the records of the two steps that
+// carry peers, and units, the records of the deploy step's own units, into the
+// attestation of the deploy step of observedPeersLane. It returns the
+// canonical bytes of the attestation, whose digest the deploy records,
+// followed by the payloads of the statements the deploy signs.
+func foldAttestation(t *testing.T, peers []endpoint.Endpoint, build, fetch capsule.Records, units []capsule.Records) [][]byte {
 	t.Helper()
 	dag, index, state := observedPeersLane(t, peers)
 	state.RecordNetwork("build", build)
+	state.RecordNetwork("fetch", fetch)
 	digest := primitive.DigestFromHex(strings.Repeat("a", 64))
 	probe := ResolverProbe{Observed: transport.ConnectionIdentity{
 		LeafFingerprint: primitive.DigestFromHex(strings.Repeat("c", 64)),
@@ -304,7 +316,9 @@ func foldAttestation(t *testing.T, peers []endpoint.Endpoint, build capsule.Reco
 // TestFoldIsOrderIndependent folds the same connection records in every order
 // of the build step's records, with the deploy step's units in both orders,
 // and asserts that every fold gives the same attestation bytes and the same
-// statement payloads (ADR-052, amendment 2026-12-13).
+// statement payloads (ADR-052, amendment 2026-12-13). The fold visits the
+// build and the fetch step in map order, so each case is folded five times:
+// over the 60 folds both orders of the two steps occur.
 func TestFoldIsOrderIndependent(t *testing.T) {
 	tlsPeer := endpoint.TLS{
 		Type:    "https",
@@ -332,6 +346,7 @@ func TestFoldIsOrderIndependent(t *testing.T) {
 		conn("d", "192.0.2.2", "192.0.2.2", "192.0.2.1"),
 		conn("b", "192.0.2.2", "192.0.2.2"),
 	}
+	fetch := capsule.Records{Connections: []mediator.ConnectionRecord{conn("a", "192.0.2.4", "192.0.2.4")}}
 	units := []capsule.Records{
 		{Connections: []mediator.ConnectionRecord{conn("d", "192.0.2.3", "192.0.2.3")}},
 		{Connections: []mediator.ConnectionRecord{conn("b", "192.0.2.1", "192.0.2.1")}},
@@ -344,14 +359,15 @@ func TestFoldIsOrderIndependent(t *testing.T) {
 			if swapped {
 				own = []capsule.Records{units[1], units[0]}
 			}
-			got := foldAttestation(t, []endpoint.Endpoint{tlsPeer}, build, own)
-			if want == nil {
-				want = got
-				continue
-			}
-			for i := range want {
-				if !bytes.Equal(got[i], want[i]) {
-					t.Errorf("order %v, units swapped %v: payload %d = %s, want %s", order, swapped, i, got[i], want[i])
+			for range 5 {
+				got := foldAttestation(t, []endpoint.Endpoint{tlsPeer}, build, fetch, own)
+				if want == nil {
+					want = got
+				}
+				for i := range want {
+					if !bytes.Equal(got[i], want[i]) {
+						t.Errorf("order %v, units swapped %v: payload %d = %s, want %s", order, swapped, i, got[i], want[i])
+					}
 				}
 			}
 		}
@@ -371,7 +387,7 @@ func TestFoldWithoutObservedConnection(t *testing.T) {
 		"9aa876c010f91a34565728fbfa34d37230aab5e2e5e170d00120c71ab9f56752",
 		"69047001aa1c13a7ff16b530f45d61327e578f274003d1026c1c69355ae83606",
 	}
-	got := foldAttestation(t, nil, capsule.Records{}, nil)
+	got := foldAttestation(t, nil, capsule.Records{}, capsule.Records{}, nil)
 	if len(got) != len(want) {
 		t.Fatalf("payloads = %d, want %d", len(got), len(want))
 	}
