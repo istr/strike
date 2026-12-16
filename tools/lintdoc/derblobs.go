@@ -100,35 +100,35 @@ var derBlobs = []derBlob{
 		label:  "golden trusted root: harness Fulcio CA",
 	},
 	{
-		digest: "716c413ea97f9b959d545c1ff819155b3d3f9b3f063bde76788975fb6d3d7192",
+		digest: "6ebc5126fd4596a479e31228d6c79e7295d5c2875783c1505381dc958f99b889",
 		label:  "golden trusted root: harness TSA root",
 	},
 	{
-		digest: "46c04639cb04bf676cbf0d7e59a3d52918134b0e8da8c0451f4a5636d3366def",
+		digest: "519a359d36f160c7c0d0d37b9678dbef068ab244457b33a36a5bbc73a37968dc",
 		label:  "golden trusted root: harness TSA intermediate",
 	},
 	{
-		digest: "6ede421f4a5994001d1db3432a9e02e78f3d30c1b9ef0f473df9f43a3f68a8c0",
+		digest: "a09468faea0ebea1de558e67a66db9f4f4a0a012b21f916681d2f95a89819622",
 		label:  "golden trusted root: harness TSA timestamping leaf",
 	},
 	{
-		digest: "6c8a39cc56b3d5692636a6a849b47e080dc43850bdbd9308ed761f033ef22a14",
+		digest: "1247ac9dbff847c18a7885ec32ec2e94dfcca0d41d41493ee8c20b0dbedf6bcc",
 		label:  "golden bundles: Fulcio leaf for the harness builder identity",
 	},
 	{
-		digest: "cc13169cd64b8c7352c4173ff755f325693dbf5ca86927263dfaa9cd0345a24a",
+		digest: "2601c8b2083488ed92dd8fad9a6527f6b7e9c763f9a1c2d6e87684eafe4ed63c",
 		label:  "golden sealed bundle: RFC3161 timestamp token",
 	},
 	{
-		digest: "6e725b7245e6e8311e9a46baca6781932960be320d4228782b9bc51260507431",
+		digest: "a9e7b281dd8acfb5d86499c7d699cccee48a677db57d831b04ca4ad94c1032dc",
 		label:  "golden engine-dependent bundle: RFC3161 timestamp token",
 	},
 	{
-		digest: "1cbe381cb29f414b72cc3d96b51b051bb5e6dab427dcfb6833446ca31db4e9d8",
+		digest: "069cff3e6f4f9e9502aa4be1feeaf15586f4b10bcb6920b7722720b0902a03a2",
 		label:  "golden informational bundle: RFC3161 timestamp token",
 	},
 	{
-		digest: "f63f7e82de2617a11ba31a0c7137273ceb1db9c1ba6eeb90ea67b9256ece14f5",
+		digest: "3e013e8789c99485a5f7071a7ea661520b2035b0a6dd08d1b763f300c94cb694",
 		label:  "golden sbom bundle: RFC3161 timestamp token",
 	},
 
