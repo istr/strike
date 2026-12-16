@@ -76,8 +76,11 @@ RACE_RUN = podman run --rm --network=host \
 race-image:
 	podman build -q -t $(RACE_IMAGE) .devcontainer/race
 
+# -count=1 turns off the reuse of test results: the test cache cannot see the
+# state behind the engine socket, so a cached pass would not prove that the
+# integration tests ran.
 test: race-image
-	$(RACE_RUN) go test -race -coverprofile=coverage.out -covermode=atomic ./...
+	$(RACE_RUN) go test -race -count=1 -coverprofile=coverage.out -covermode=atomic ./...
 	@go tool cover -func=coverage.out | tail -1
 
 # Integration tests (auto-detects podman socket; set STRIKE_INTEGRATION=0 to skip).

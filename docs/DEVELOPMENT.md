@@ -278,7 +278,9 @@ func RequireEngine(t *testing.T) container.Engine {
 
 A plain `go test ./...` runs the integration tests; without an engine they
 fail fast with the opt-out hint, and `STRIKE_INTEGRATION=0 go test ./...`
-skips them.
+skips them. Go may answer a plain run from its test cache, which does not see
+the state of the engine or the harness; `make test`, and with it `make check`,
+passes `-count=1`, so every test runs.
 
 Five of them additionally need the local sigstore harness under
 `test/sigstore-local`: the live keyless test in `internal/deploy`, the
