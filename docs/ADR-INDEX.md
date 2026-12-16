@@ -105,6 +105,7 @@ referenced here at all.
 | 058 | [The registry client identity is a workload-identity token, declared apart from server trust](ADR-058-registry-client-identity-workload-token.md) | Accepted | Identity is asymmetric; Secrets are typed; Peers are declared; No exec; Observation over declaration; Enforcement is structural; Restricted by default; Code is liability |
 | 059 | [Every published SBOM is named by the sealed provenance, and the image SBOM is a signed statement of its own](ADR-059-sbom-sealed-digest-and-signed-statement.md) | Accepted; amended by ADR-060 | Runtime is attested; Digest-pinned references; Reproducibility; Observation over declaration; Enforcement is structural; Meaning is single-sourced; CUE first; Code is liability |
 | 060 | [The version of strike is a constant of its source, set by one commit per release](ADR-060-version-as-constant-of-the-source.md) | Accepted | Reproducibility; Runtime is attested; No shell; No exec; CUE first; Code is liability; Enforcement is structural |
+| 061 | [Decision records argue the options they reject, and every claim is kept in a ledger](ADR-061-decision-records-and-claims-ledger.md) | Proposed | Enforcement is structural; Meaning is single-sourced; Observation over declaration; CUE first; Reproducibility; Code is liability |
 
 ## By principle
 
@@ -120,7 +121,7 @@ ADR-019, ADR-020, ADR-021, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027,
 ADR-028, ADR-029, ADR-030, ADR-031, ADR-032, ADR-033, ADR-034, ADR-035,
 ADR-036, ADR-037, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043,
 ADR-044, ADR-045, ADR-046, ADR-047, ADR-048, ADR-049, ADR-051, ADR-052,
-ADR-054, ADR-055, ADR-056, ADR-057, ADR-058, ADR-059, ADR-060.
+ADR-054, ADR-055, ADR-056, ADR-057, ADR-058, ADR-059, ADR-060, ADR-061.
 
 ### No shell
 
@@ -138,7 +139,7 @@ ADR-031, ADR-033, ADR-057.
 ### CUE first
 
 ADR-004, ADR-010, ADR-015, ADR-017, ADR-022, ADR-027, ADR-035, ADR-039,
-ADR-041, ADR-042, ADR-047, ADR-048, ADR-049, ADR-059, ADR-060.
+ADR-041, ADR-042, ADR-047, ADR-048, ADR-049, ADR-059, ADR-060, ADR-061.
 
 ### Secrets are typed
 
@@ -171,7 +172,7 @@ ADR-030, ADR-031, ADR-034, ADR-035, ADR-036, ADR-038, ADR-040, ADR-041, ADR-043,
 
 ADR-009, ADR-010, ADR-011, ADR-015, ADR-016, ADR-017, ADR-026, ADR-027,
 ADR-031, ADR-034, ADR-035, ADR-036, ADR-037, ADR-039, ADR-040, ADR-046,
-ADR-051, ADR-055, ADR-056, ADR-057, ADR-059, ADR-060.
+ADR-051, ADR-055, ADR-056, ADR-057, ADR-059, ADR-060, ADR-061.
 
 ### Containers are the only storage
 
@@ -186,15 +187,15 @@ ADR-032, ADR-034, ADR-055, ADR-056, ADR-057, ADR-058.
 ADR-005, ADR-006, ADR-022, ADR-024, ADR-025, ADR-028, ADR-029,
 ADR-031, ADR-033, ADR-034, ADR-035, ADR-036, ADR-037, ADR-038, ADR-041, ADR-043,
 ADR-044, ADR-045, ADR-046, ADR-048, ADR-049, ADR-051, ADR-052, ADR-053,
-ADR-054, ADR-055, ADR-056, ADR-057, ADR-058, ADR-059, ADR-060.
+ADR-054, ADR-055, ADR-056, ADR-057, ADR-058, ADR-059, ADR-060, ADR-061.
 
 ### Meaning is single-sourced
 
-ADR-044, ADR-047, ADR-048, ADR-049, ADR-057, ADR-059.
+ADR-044, ADR-047, ADR-048, ADR-049, ADR-057, ADR-059, ADR-061.
 
 ### Observation over declaration
 
-ADR-028, ADR-030, ADR-037, ADR-039, ADR-041, ADR-053, ADR-056, ADR-057, ADR-058, ADR-059.
+ADR-028, ADR-030, ADR-037, ADR-039, ADR-041, ADR-053, ADR-056, ADR-057, ADR-058, ADR-059, ADR-061.
 
 ## Format
 
