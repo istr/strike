@@ -217,8 +217,8 @@ historical narrative, no chat-only category. The trap is structural rather than
 careless -- the author who has the context is exactly the one who cannot tell
 that the comment is unmoored. The discipline therefore lives in the
 instruction's acceptance criteria, where a grep can enforce it, and not in the
-executor's judgement. The one durable cross-reference a comment may carry is an
-ADR.
+executor's judgement. The durable cross-references a comment may carry are an
+ADR and a claim id (`C-NNN`).
 
 ## The mechanism taxonomy
 

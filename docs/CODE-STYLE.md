@@ -714,13 +714,16 @@ rule to allow test-side dials. No production-code exceptions remain.
 
 ---
 
-## Comments are self-contained; cross-references are ADRs only `self-contained-comments`
+## Comments are self-contained; cross-references are ADRs and claim ids only `self-contained-comments`
 
 **Rule.** A comment must be fully understandable from the codebase alone, with
 no access to `roadmap/`, instruction files, or a chat transcript. The only
 permitted pointer to an architectural decision is an ADR reference of the form
-`docs/ADR-NNN-...` (or a bare `ADR-NNN`). The following are forbidden in code
-comments (including `doc.go` headers and CUE comments):
+`docs/ADR-NNN-...` (or a bare `ADR-NNN`). The only permitted pointer to a claim
+strike makes about itself is its id in the claims ledger, `C-NNN` (ADR-061); a
+test or gate check that evidences a claim names it in its doc comment as
+`claim: C-NNN`. The following are forbidden in code comments (including
+`doc.go` headers and CUE comments):
 
 1. **References to roadmap items** -- no `item-0042`, no "roadmap item 5", no
    "the output-model arc". Planning state lives in `roadmap/` and is not part
@@ -759,7 +762,9 @@ checking out the tree, it is gone immediately. The same single-sourcing the
 project applies to meaning applies to comments: an architectural *why* has
 exactly one durable home, the ADR, and a comment points there rather than
 restating a transient label. Roadmap items, instructions, and chat categories
-are all transient by construction; binding code to them guarantees drift.
+are all transient by construction; binding code to them guarantees drift. A
+claim id is durable for the same reason: the ledger keeps every id it has
+assigned, a retired one included, and never reuses one.
 
 **Discovery.**
 
@@ -779,7 +784,7 @@ or inline the now-missing context so the comment stands alone.
 **Rule.** A string that strike or one of its gates prints -- an error, a log
 line, a lint finding, a linter message configured in `.golangci.yml` -- does
 not cite an ADR. The reference belongs in the comment above the check that
-produces the string, the one durable cross-reference
+produces the string, the pointer to a decision that
 `self-contained-comments` allows. A gate message may still cite a pattern of
 this document by anchor, as the head of this document permits.
 

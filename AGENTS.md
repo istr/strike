@@ -161,8 +161,9 @@ patterns in `docs/CODE-STYLE.md`. Agent-critical points:
   statements; max cyclomatic complexity 15 -- reduce with early returns and
   guard clauses.
 - **Comments are self-contained:** no roadmap ids, instruction references,
-  historical narrative, or chat-only labels ("layer 1 / layer 2"). The one
-  durable cross-reference a comment may carry is an ADR (`docs/ADR-NNN-...`).
+  historical narrative, or chat-only labels ("layer 1 / layer 2"). The
+  durable cross-references a comment may carry are an ADR (`docs/ADR-NNN-...`)
+  and a claim id (`C-NNN`).
   Rule and discovery grep: `docs/CODE-STYLE.md#self-contained-comments`.
 - **Field ordering** follows `docs/FIELDALIGNMENT.md`; consult it before
   declaring a struct, not after the linter flags it.

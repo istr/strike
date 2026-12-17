@@ -242,8 +242,8 @@ name, no instruction reference, no historical note, no chat-only category
 ("layer 1 / layer 2"). The discipline lives in the instruction's acceptance
 criteria, not the executor's judgement. The operative rule and its discovery
 grep are `docs/CODE-STYLE.md#self-contained-comments`, which `AGENTS.md` makes
-an imperative for the agent; the one durable cross-reference a comment may
-carry is an ADR (`docs/ADR-NNN-...`). Why:
+an imperative for the agent; the durable cross-references a comment may carry
+are an ADR (`docs/ADR-NNN-...`) and a claim id (`C-NNN`). Why:
 `AI-ORCHESTRATION.md#transient-vocabulary-in-durable-code`.
 
 ## Anti-initiative is structural, not advisory
