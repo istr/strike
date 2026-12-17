@@ -184,8 +184,8 @@ var derBlobs = []derBlob{
 	// GTS roots are also carried by internal/testutil for the integration
 	// lanes that read from cgr.dev.
 	{
-		digest: "b75b7fd33261f2ddc4e7d97f2bbf3d76eb97b87ed77850e6c41dc5e7f7630d0b",
-		label:  "bootstrap lane: SSL.com Root Certification Authority ECC (one.one.one.one)",
+		digest: "255ed439c33b884187dee0622faff6e16a113980b067880d022012352d7232a7",
+		label:  "bootstrap lane: SSL.com TLS ECC Root CA 2022 (one.one.one.one)",
 	},
 	{
 		digest: "0688a99defdb0b2169ff851996662a7c96cd5d54a55e71a56381687de6b1d9e9",
