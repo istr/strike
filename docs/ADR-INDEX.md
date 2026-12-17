@@ -105,7 +105,7 @@ referenced here at all.
 | 058 | [The registry client identity is a workload-identity token, declared apart from server trust](ADR-058-registry-client-identity-workload-token.md) | Accepted | Identity is asymmetric; Secrets are typed; Peers are declared; No exec; Observation over declaration; Enforcement is structural; Restricted by default; Code is liability |
 | 059 | [Every published SBOM is named by the sealed provenance, and the image SBOM is a signed statement of its own](ADR-059-sbom-sealed-digest-and-signed-statement.md) | Accepted; amended by ADR-060 | Runtime is attested; Digest-pinned references; Reproducibility; Observation over declaration; Enforcement is structural; Meaning is single-sourced; CUE first; Code is liability |
 | 060 | [The version of strike is a constant of its source, set by one commit per release](ADR-060-version-as-constant-of-the-source.md) | Accepted | Reproducibility; Runtime is attested; No shell; No exec; CUE first; Code is liability; Enforcement is structural |
-| 061 | [Decision records argue the options they reject, and every claim is kept in a ledger](ADR-061-decision-records-and-claims-ledger.md) | Proposed | Enforcement is structural; Meaning is single-sourced; Observation over declaration; CUE first; Reproducibility; Code is liability |
+| 061 | [Decision records argue the options they reject, and every claim is kept in a ledger](ADR-061-decision-records-and-claims-ledger.md) | Accepted | Enforcement is structural; Meaning is single-sourced; Observation over declaration; CUE first; Reproducibility; Code is liability |
 
 ## By principle
 
@@ -199,24 +199,44 @@ ADR-028, ADR-030, ADR-037, ADR-039, ADR-041, ADR-053, ADR-056, ADR-057, ADR-058,
 
 ## Format
 
-Each ADR has these sections:
+The format is decided in
+[ADR-061](ADR-061-decision-records-and-claims-ledger.md); this section
+restates it.
 
-- **Status**: `Proposed`, `Accepted`, `Deprecated`, or `Superseded by
-  ADR-NNN`. `Accepted` may carry revision qualifiers mirroring the
-  notes on the ADR itself: `Accepted; superseded in part by ADR-NNN`
-  (a later ADR displaces named clauses) and `Accepted; amended by
-  ADR-NNN` (a later ADR revises wording, examples, or mechanism
-  details without displacing the decision). A qualifier names every
-  revising ADR; the substance of each revision lives only in the
-  note on the ADR, and the status column above mirrors those notes.
+Every record from ADR-061 on has these sections, in this order:
+
+- **Status**: the date, the commit the record was drafted against, and
+  one of `Proposed`, `Accepted`, `Rejected` or `Superseded by
+  ADR-NNN`. `Accepted` may carry the revision qualifiers
+  `Accepted; superseded in part by ADR-NNN` and `Accepted; amended by
+  ADR-NNN`; a qualifier names every revising record, and the substance
+  of each revision lives only in the note on the record. A `Proposed`
+  record is a draft and may be edited; its first transition to
+  `Accepted` makes it append-only.
 - **Context**: the situation and forces that prompted the decision.
-- **Decision**: what was chosen, stated as commitments rather than
-  options.
-- **Consequences**: what the decision implies for code, schema,
-  workflow, and future change.
-- **Principles**: cross-reference to design principles in
-  `DESIGN-PRINCIPLES.md`.
+- **Decision Drivers**: the criteria, numbered DR1 to DRn.
+- **Considered Options**: at least two options, numbered O1 to On, the
+  chosen ones included. An option not chosen ends with "Rejected
+  because" and cites at least one driver; every driver is cited.
+- **Decision**: numbered commitments D1 to Dn, each naming the option
+  it chooses and the drivers it serves.
+- **Assumptions**: numbered A1 to An, or "None."
+- **Consequences**: what the decision implies, negative consequences
+  included.
+- **Confirmation**: the claims the record makes, by claim id in the
+  ledger (`contract/claims`).
+- **Revisit when**: at least one observable condition that reopens the
+  decision.
+- **Principles**: cross-reference to `DESIGN-PRINCIPLES.md`.
 
-ADRs are kept short by default. An ADR runs longer when the decision
-required substantial alternative analysis or when the consequences
-section needs a worked example.
+A section of sources may follow Principles. Records ADR-001 to ADR-060
+keep the format they were written in.
+
+A blind spot found in an existing record is recorded in a dated
+amendment titled "Considered Options (retrospective)". It changes no
+decision text and makes no decision.
+
+A record carries at most five revising amendments; a retrospective
+amendment does not count. The revision that would add a sixth is a
+successor in the format above that supersedes the record in full and
+maps every old decision and amendment to its own decisions.

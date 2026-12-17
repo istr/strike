@@ -2,8 +2,9 @@
 
 ## Status
 
-Proposed, 2026-12-16. Drafted against
-`3b486303f712c1c932ecb962330b315dc0ac06d4`. Written in the format it
+Accepted, 2026-12-17. Drafted against
+`3b486303f712c1c932ecb962330b315dc0ac06d4`; A3 measured at
+`93057b4a620b0ee0ebc8b9ed6b5e0b02c4d5d372`. Written in the format it
 defines. The survey behind the context is
 [the survey of 2026-12-12](research/adr-061-decision-records-and-claims-survey.md).
 
@@ -266,7 +267,10 @@ For references from code (D7):
    `contract/claims`, in the wire tier beside `trustlayers`:
    governance data, not embedded at runtime, not generated into Go
    types, not exported. `lintcue -contract` checks it as it checks
-   every contract package. `lintdoc` loads it and finds:
+   every contract package, and it checks the data of every contract
+   package for concreteness, so a row that leaves a required field out
+   fails as a row with a disallowed value does. `lintdoc` loads it and
+   finds:
    1. a source, principle, record, evidence entry or roadmap item a
       claim names that does not exist;
    2. an evidence entry without a marker naming the claim, and a
@@ -303,9 +307,14 @@ For references from code (D7):
   judgment of review. The gate checks that markers resolve and that
   every claim sourced in a file is marked there; it cannot find a
   normative sentence that carries no marker.
-- A3 The walk of `lintcue -contract` classifies the rows of the
-  ledger, as it classifies the trust-layer map. Measured after this
-  record lands as Proposed (Revisit when).
+- A3 `lintcue -contract` checks the ledger as it checks every contract
+  package: its walk reaches every field of the definitions of
+  `contract/claims`, and it rejects a row the schema does not admit, a
+  row that leaves a required field out included. Measured at `93057b4`
+  on a scratch package: the walk reached every field, and lintcue
+  rejected every row with a value the schema does not admit; a row
+  without a required field passed lintcue and failed `cue vet -c`, which
+  decision 5 answers with a concreteness check.
 - A4 Roadmap item ids are stable, so the ledger may point at them. The
   ledger points; the item store tracks.
 - A5 Recording drivers and rejected options makes blind spots
@@ -317,11 +326,16 @@ For references from code (D7):
 
 - The Format section of `docs/ADR-INDEX.md` is replaced by a statement
   of decisions 1 to 3 that points here.
-- `self-contained-comments` in `docs/CODE-STYLE.md` permits claim ids.
+- `self-contained-comments` in `docs/CODE-STYLE.md` permits claim ids,
+  and its restatements in `AGENTS.md`, `AI-WORKFLOW.md` and
+  `AI-ORCHESTRATION.md` follow.
 - The new package `claims` takes a tier entry in `lintcue` and appears
   in the package lists of `AGENTS.md`, `contract/README.md` and
   `docs/SPEC-PACKAGE-LAYERING.md`. Its schema follows the empty-value
   rule of ADR-049: a field without content is absent, never empty.
+- `lintcue -contract` checks the data of every contract package for
+  concreteness, not only the ledger. Every package under `contract/`
+  passed `cue vet -c` at `93057b4`.
 - `lintdoc` loads CUE (cuelang is already a module dependency) and
   gains the checks of decision 5. No new Make target.
 - Seven records are queued for consolidation (decision 3).
@@ -361,9 +375,6 @@ land with the implementing work.
 
 - The number of maintainers, or other circumstances, require a formal
   procedure of vote or approval for decisions (A1 no longer holds).
-- Before this record turns from Proposed to Accepted: A3 is measured in
-  the tree. When it holds, this entry is removed; when it does not, A3
-  and the decisions resting on it are revised before acceptance.
 - A tool for machine-readable assurance cases becomes usable that
   reads CUE or JSON without a new dependency.
 

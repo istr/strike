@@ -303,3 +303,85 @@ it no longer serves; this was measured on zot v2.1.22
 a pass would say nothing about whether the digest can still be pulled.
 
 The retry paragraph stands.
+
+## Amendment 2026-12-12 -- Considered Options (retrospective)
+
+Written under [ADR-061](ADR-061-decision-records-and-claims-ledger.md)
+decision 2. It changes no decision text and makes no decision; the
+form of the trust root is decided separately. It records the options
+decision 3 should have weighed and what was missed when it was taken.
+
+### Drivers, as they apply to decision 3
+
+- DR1 Complete policy: a verifier holding the lane needs no further
+  policy input (decision 3).
+- DR2 Content-addressed anchor: the anchor is bytes the lane commits
+  to, never ambient host state and never the artifact (decision 1;
+  since `669eca89` the verify path reads no host-local file).
+- DR3 Visible rotation: a change of roots shows in review
+  (Consequences).
+- DR4 Size: the lane carries every other anchor at the size of one
+  certificate; the resolver root of the bootstrap lane is 877 bytes.
+  The public-good `trusted_root.json` of sigstore/root-signing on
+  2026-12-11 has 6787 bytes, and its smallest current subset about
+  3.9 KB.
+- DR5 Structure: what the lane carries is validated by strike's
+  contract when the lane is parsed.
+- DR6 Upstream coupling: the trusted root is an upstream exchange
+  format (the `TrustedRoot` message of sigstore protobuf-specs). Every
+  copy of its structure on strike's side must follow upstream.
+- DR7 No extra service: neither the verifier nor the producer contacts
+  a service only to obtain the anchor.
+- DR8 No foreign tooling: the operator gets the anchor into the lane
+  without a tool strike does not provide.
+
+### Options
+
+- O1 By value: the trusted root in the lane. Meets DR1, DR2, DR7 and
+  DR8, and DR3 in full: the diff names the authority that changed.
+  Fails DR4. Under DR5 it needs a CUE replica of the upstream message,
+  which works against DR6. By reading at `f2f5713`, the official
+  document fails on that path today: the closed replica has no field
+  for the `subject` its authorities carry, and the verifier accepts
+  only Ed25519 log keys, while its Rekor v1 entry carries a P-256 key.
+- O2 Digest-pinned by reference to a single-layer OCI image, as built
+  (`75807b83`; the override moved to the same form in `669eca89`).
+  Meets DR2 and DR4. Meets DR1 only with registry access, so DR7 fails
+  for the verifier and for the base-SBOM check of the producer. DR3
+  holds only as a change of digest. DR5 does not hold: the structure
+  is checked at use by the upstream protobuf decoder, not by the
+  contract at parse. DR8 fails: the image form is a strike convention,
+  no strike command publishes it, and the image must sit in an
+  anonymously readable registry (amendment 2026-11-12).
+- O3 Not in the lane: the anchor is always supplied at verify. Fails
+  DR1.
+- O4 Not weighed at the time: digest-pinned by reference to the
+  content-addressed copy the issuing instance publishes. The Sigstore
+  TUF repository serves every trusted root under
+  `targets/<sha256>.trusted_root.json`. Meets DR2 and DR4, and DR8 for
+  a public instance. DR1 and DR7 as O2, with a CDN in place of a
+  registry. DR3 and DR5 as O2.
+
+### What was missed
+
+1. The decision was a choice among O1, O2 and O3. The record argues
+   only against O3 (Consequences, the trust concentration); it gives
+   no reason for O2 over O1. The roadmap of the same day kept O1 for
+   testing and emergency override, and the code built both
+   (`75807b83`).
+2. DR4 and DR5 were never stated. Size first appeared on 2026-06-18,
+   as an aside in a variant that was dropped, never as a reason.
+3. The case made for the OCI form cited "Containers are the only
+   storage". That principle governs artifacts that cross a step
+   boundary, not policy inputs.
+4. The verifier consumes the trusted root as published:
+   `ParseTrustedRoot` decodes the upstream message. The by-value form
+   added a closed CUE replica of the same message. Whether strike
+   keeps a schema of its own for an upstream format was never decided.
+5. The offline path rested on the consumer's file override. When
+   `669eca89` removed it, only O1 stayed offline. This was not
+   recorded.
+6. The OCI form (one layer, no check of the media type, no publisher
+   in strike) was settled in an implementation step and is recorded
+   only in the comment of `FetchTrustRoot`.
+7. O4 was not considered.
