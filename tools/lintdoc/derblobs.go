@@ -182,7 +182,9 @@ var derBlobs = []derBlob{
 	// Public roots the bootstrap lane template bootstrap/lane.cue declares,
 	// each measured as the sole root that verifies its live endpoint. The two
 	// GTS roots are also carried by internal/testutil for the integration
-	// lanes that read from cgr.dev.
+	// lanes that read from cgr.dev. A digest here is taken over the base64
+	// text in the tree, so it differs from the certificate fingerprint a CA
+	// publishes; lintdoc prints the digest to enter when a root is replaced.
 	{
 		digest: "255ed439c33b884187dee0622faff6e16a113980b067880d022012352d7232a7",
 		label:  "bootstrap lane: SSL.com TLS ECC Root CA 2022 (one.one.one.one)",

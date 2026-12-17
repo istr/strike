@@ -223,6 +223,17 @@ container. The integration suite runs against the endpoint engine through
 the mounted socket and against the sigstore harness on the endpoint's
 loopback; host networking makes both reachable.
 
+The integration suite also reaches public endpoints and verifies them against
+roots the lanes pin: the DoT resolver one.one.one.one, github.com, cgr.dev and
+the Google hosts. A pinned root is a measurement of a live chain, and the
+operator of an endpoint may move it to another root without notice. A
+failure that reads "certificate signed by unknown authority" from a resolver
+probe is that, and no property of the endpoint: measure the chain the host now
+serves and replace the pinned root (internal/testutil, bootstrap/lane.cue and
+the allowlist of tools/lintdoc), as the SSL.com root of the resolver was
+replaced on 2026-12-17. Nothing in the race image bears on it, since the lanes
+carry their own anchors.
+
 No test binds a host path into a step container. Like production strike,
 the integration tests seed their inputs into an engine volume and read
 results back from the stopped container's archive (ADR-035), so the suite
