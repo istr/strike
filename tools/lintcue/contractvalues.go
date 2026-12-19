@@ -9,6 +9,7 @@ import (
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/build"
 	"cuelang.org/go/cue/cuecontext"
+	cueerrors "cuelang.org/go/cue/errors"
 	"cuelang.org/go/cue/token"
 )
 
@@ -27,12 +28,13 @@ type valueWalk struct {
 }
 
 // valueFindings runs the lints that read the evaluated value of every contract
-// package (ADR-049 rules 6 and 7): every site that accepts an empty value and
-// that neither a deferral nor an exemption names with exactly those values,
-// every deferral and exemption that matches no such site, and every union with
-// an arm that is not a named definition. A deferral and an exemption are
-// spelled "<dir> <site> accepts <values>", and deferrals are keyed by the item
-// that owns the change. A value the walk cannot classify aborts the run.
+// package: every value that is not concrete (ADR-061 D5); and every site that
+// accepts an empty value and that neither a deferral nor an exemption names
+// with exactly those values, every deferral and exemption that matches no such
+// site, and every union with an arm that is not a named definition (ADR-049
+// rules 6 and 7). A deferral and an exemption are spelled "<dir> <site>
+// accepts <values>", and deferrals are keyed by the item that owns the change.
+// A value the walk cannot classify aborts the run.
 func valueFindings(insts map[string]*build.Instance, deferrals map[string][]string, exemptions []string) ([]string, error) {
 	ctx := cuecontext.New()
 	empties := compileEmpties(ctx)
@@ -51,6 +53,12 @@ func valueFindings(insts map[string]*build.Instance, deferrals map[string][]stri
 		v := ctx.BuildInstance(insts[dir])
 		if err := v.Err(); err != nil {
 			return nil, fmt.Errorf("build contract/%s: %w", dir, err)
+		}
+		// Err reports a conflict but not an incomplete value, so a row that
+		// leaves a required field out passes it. Validation for concreteness,
+		// the check cue vet -c runs, reports the row (ADR-061 D5).
+		for _, e := range cueerrors.Errors(v.Validate(cue.Concrete(true))) {
+			fs = append(fs, fmt.Sprintf("contract/%s: incomplete-value: %s", dir, e.Error()))
 		}
 		w, err := walkDefinitions(v, empties)
 		if err != nil {

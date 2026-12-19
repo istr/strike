@@ -18,11 +18,11 @@
 // redirected to a plain-string Go key, an import that does not name a contract
 // package of a strictly lower tier (ADR-048), a default arm at an optional
 // field or in a definition of its own, and a definition that reaches itself.
-// In the evaluated value, unless a definition reaches itself: a field that
-// accepts an empty value and that no deferral or exemption names, and a union
-// with an arm that is not a named definition (ADR-049 rules 6 and 7). Every
-// contract package must load, and a value the walk cannot classify aborts the
-// run.
+// In the evaluated value, unless a definition reaches itself: a value that is
+// not concrete, as cue vet -c finds it (ADR-061 D5); a field that accepts an
+// empty value and that no deferral or exemption names, and a union with an arm
+// that is not a named definition (ADR-049 rules 6 and 7). Every contract
+// package must load, and a value the walk cannot classify aborts the run.
 package main
 
 import (

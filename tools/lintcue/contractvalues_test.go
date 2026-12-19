@@ -252,7 +252,8 @@ func TestValueFindings(t *testing.T) {
 
 func TestContractFindings(t *testing.T) {
 	// With a definition that reaches itself the evaluation does not run: the
-	// field that accepts the empty string is not reported.
+	// field that accepts the empty string is not reported. A row that leaves a
+	// required field out builds without an error and is reported.
 	cases := []struct {
 		root string
 		want []string
@@ -264,6 +265,10 @@ func TestContractFindings(t *testing.T) {
 		{"testdata/recursion", []string{
 			"recursive-definition: definition #L reaches itself: #L -> #L",
 			`undeclared-tier: package directory "rec" has no declared tier`,
+		}},
+		{"testdata/incomplete", []string{
+			`incomplete-value: rows.b.x: field is required but not present`,
+			`undeclared-tier: package directory "rows" has no declared tier`,
 		}},
 	}
 	for _, c := range cases {
