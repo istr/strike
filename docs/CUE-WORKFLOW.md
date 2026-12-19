@@ -32,6 +32,7 @@ contract/
   lane/         package lane         -- lane input: peers, targets, transport, digests
   attest/       package attest       -- internal attestation, predicates, bundle
   trustlayers/  package trustlayers  -- trust-layer map, exported as data (trust-layers.json)
+  claims/       package claims       -- claims ledger, read by the gates only
   crossval/     package crossval     -- cross-validation test vectors
   embed.go                           //go:embed of the schemas for runtime validation
 ```

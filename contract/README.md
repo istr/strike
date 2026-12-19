@@ -12,7 +12,8 @@ the runtime embeds the validation roots plus their import closure (`embed.go`)
 and validates against them -- lane input before execution, attestation output
 before persistence. The embedded set deliberately excludes `output`, which is
 codegen-only: its Go types are generated from CUE, but nothing loads or
-validates against it at runtime.
+validates against it at runtime. It excludes `claims` as well: the claims
+ledger is read by the gates, never by strike.
 
 | Package | Holds |
 |---------|-------|
@@ -24,6 +25,7 @@ validates against it at runtime.
 | `lane`        | Operator-authored input wire format: the `#Lane` tree with its step and capture peers, trust-root replica |
 | `attest`      | Deploy attestation collect-model (`#Attestation`), published predicates, and the sigstore `#Bundle` |
 | `trustlayers` | Trust-layer classification map (governance data) |
+| `claims`      | Claims ledger (governance data, read by the gates only) |
 | `crossval`    | Cross-validation vector schema |
 
 `endpoint`, `output`, `provenance`, and `record` are the concept tier:

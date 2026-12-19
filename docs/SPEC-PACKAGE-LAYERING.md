@@ -24,6 +24,7 @@ contract/
   lane/         package lane         operator-authored input wire format
   attest/       package attest       deploy attestation contract + published predicates
   trustlayers/  package trustlayers  trust-layer classification map (governance)
+  claims/       package claims       claims ledger (governance)
   crossval/     package crossval     cross-validation vector schema
   embed.go                           //go:embed of the package tree
 ```
@@ -35,12 +36,12 @@ primitive, concept, wire, vector, from the inside out -- and imports only from
 a strictly lower tier, never from its own or a higher one (ADR-048, amendment
 of 2026-11-14). The primitive tier is `primitive`; the concept tier is
 `endpoint`, `output`, `provenance`, `record`; the wire tier is `lane`,
-`attest`, `trustlayers`; the vector tier is `crossval`. Cross-package `import`
-statements make the direction explicit in the CUE, `go tool lintcue -contract`
-checks every import against the declared tiers in `make lint`, and go-arch-lint
-enforces the Go projection of the same DAG (`.go-arch-lint.yml`). The one
-import from outside the contract is the standard package `struct`, for the
-field forms of ADR-049 (amendment of 2026-11-20).
+`attest`, `trustlayers`, `claims`; the vector tier is `crossval`. Cross-package
+`import` statements make the direction explicit in the CUE,
+`go tool lintcue -contract` checks every import against the declared tiers in
+`make lint`, and go-arch-lint enforces the Go projection of the same DAG
+(`.go-arch-lint.yml`). The one import from outside the contract is the standard
+package `struct`, for the field forms of ADR-049 (amendment of 2026-11-20).
 
 - **primitive** -- the leaf vocabulary: content-addressed digests, identifiers,
   hashes, and the other irreducible scalar constraints. Depends on nothing.
@@ -58,6 +59,10 @@ field forms of ADR-049 (amendment of 2026-11-20).
 - **trustlayers** -- the trust-layer classification map, exported as JSON data
   rather than projected into Go. It imports `record`, which single-sources the
   trust-layer vocabulary.
+- **claims** -- the claims ledger (ADR-061): every claim strike makes about
+  itself, with its evidence or the items that establish it. Governance data
+  like `trustlayers`, read by the gates only: `go tool lintcue -contract`
+  checks it. It imports no contract package.
 - **crossval** -- the cross-validation vector schema. It imports lane,
   endpoint and primitive, so that a vector's structured inputs are constrained
   by the same definitions the boundary under test consumes rather than by an
@@ -73,9 +78,10 @@ the hand-written deploy package. All of them are gitignored and never
 hand-edited. The `@go` annotations in those packages name the Go field and type
 for each definition.
 
-`trustlayers` and `crossval` are not generated and project into no Go types:
-`trustlayers` is exported as JSON data (`contract/trust-layers.json`) and
-`crossval` is embedded for runtime validation of the cross-validation vectors.
+`trustlayers`, `claims` and `crossval` are not generated and project into no Go
+types: `trustlayers` is exported as JSON data (`contract/trust-layers.json`),
+`claims` is neither exported nor embedded, and `crossval` is embedded for
+runtime validation of the cross-validation vectors.
 
 Hand-written Go sits beside the generated types wherever a disjunction is
 annotated `@go(-)`. gengotypes emits the concrete arms but no Go interface and

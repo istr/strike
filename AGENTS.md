@@ -198,7 +198,8 @@ CUE contracts (single source of truth) live under `contract/`, one CUE
 package per directory: `primitive` (scalar vocabulary); the concept tier
 `endpoint`/`output`/`provenance`/`record` (composed value types depending
 only on `primitive`); `lane` (input wire); `attest` (deploy attestation);
-`trustlayers`; and `crossval`. Runtime embed in `contract/embed.go`.
+`trustlayers`; `claims` (the claims ledger); and `crossval`. Runtime embed
+in `contract/embed.go`.
 Generated Go types land in
 `internal/{lane,primitive,endpoint,output,provenance,record}/*.gen.go`, with
 `attest` generating into `internal/deploy/attest.gen.go` (all gitignored;

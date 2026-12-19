@@ -32,6 +32,7 @@ var contractTiers = map[string]int{
 	"lane":        2,
 	"attest":      2,
 	"trustlayers": 2,
+	"claims":      2,
 	"crossval":    3,
 }
 
