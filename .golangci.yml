@@ -89,6 +89,10 @@ linters:
       min-complexity: 5
     godot:
       scope: toplevel
+      # The claim marker that ends the doc comment of a test or gate check
+      # carries no period (docs/CODE-STYLE.md, self-contained-comments).
+      exclude:
+        - "^ claim: C-[0-9]{3}$"
     nolintlint:
       require-explanation: true
       require-specific: true

@@ -29,12 +29,13 @@ lint-type:
 lint-cue:
 	go tool lintcue ./...
 
-# Gate for the five tree-wide source checks that need no Go type information:
+# Gate for the seven tree-wide source checks that need no Go type information:
 # printable-ASCII source, ADR-index coverage, the base64 DER blob allowlist,
-# the fixture record that mirrors its fixture half, and the digest pins and
-# Containerfile programs of the container declarations. All walk the module
-# tree from the directory holding go.mod, so the command takes no package
-# pattern; it is run from the repository root.
+# the fixture record that mirrors its fixture half, the digest pins and
+# Containerfile programs of the container declarations, the relative links of
+# every Markdown file, and the names, markers and states of the claims ledger.
+# All walk the module tree from the directory holding go.mod, so the command
+# takes no package pattern; it is run from the repository root.
 .PHONY: lint-doc
 lint-doc:
 	go tool lintdoc

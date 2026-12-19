@@ -62,7 +62,8 @@ package `struct`, for the field forms of ADR-049 (amendment of 2026-11-20).
 - **claims** -- the claims ledger (ADR-061): every claim strike makes about
   itself, with its evidence or the items that establish it. Governance data
   like `trustlayers`, read by the gates only: `go tool lintcue -contract`
-  checks it. It imports no contract package.
+  checks it, and `go tool lintdoc` checks the names, the markers and the
+  states of its claims. It imports no contract package.
 - **crossval** -- the cross-validation vector schema. It imports lane,
   endpoint and primitive, so that a vector's structured inputs are constrained
   by the same definitions the boundary under test consumes rather than by an

@@ -3,9 +3,12 @@
 // evidence that proves or safeguards it or the roadmap items that establish
 // it (ADR-061 D4). The ledger is governance data: it is neither embedded at
 // runtime, nor generated into Go types, nor exported (ADR-061 D5). The
-// contract lint checks it as it checks every contract package. This file
-// holds the schema; the entries stand in a file of their own, so a change of
-// the schema shows apart from a new entry.
+// contract lint checks it as it checks every contract package. The
+// documentation lint checks that every name an entry gives exists, that each
+// claim carries its markers where it is sourced and evidenced, and that each
+// claim is in a state its evidence and roadmap items allow. This file holds
+// the schema; the entries stand in ledger.cue, so a change of the schema
+// shows apart from a new entry.
 
 package claims
 

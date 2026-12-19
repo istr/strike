@@ -722,8 +722,10 @@ permitted pointer to an architectural decision is an ADR reference of the form
 `docs/ADR-NNN-...` (or a bare `ADR-NNN`). The only permitted pointer to a claim
 strike makes about itself is its id in the claims ledger, `C-NNN` (ADR-061); a
 test or gate check that evidences a claim names it in its doc comment as
-`claim: C-NNN`. The following are forbidden in code comments (including
-`doc.go` headers and CUE comments):
+`claim: C-NNN`, one line per claim at the end of the comment, after an empty
+comment line and without a period; godot accepts such a line as the end of a
+comment. The following are forbidden in code comments (including `doc.go`
+headers and CUE comments):
 
 1. **References to roadmap items** -- no `item-0042`, no "roadmap item 5", no
    "the output-model arc". Planning state lives in `roadmap/` and is not part
