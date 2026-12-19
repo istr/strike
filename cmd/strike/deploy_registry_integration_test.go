@@ -370,7 +370,7 @@ func writeFixtureLane(t *testing.T, caddyRoot, repo string) string {
 	}
 	content := strings.NewReplacer(
 		"__CADDY_ROOT__", caddy.Cert.String(),
-		"__DOT_ROOT__", testutil.SSLComRootECCB64,
+		"__DOT_ROOT__", testutil.SSLComTLSECCRoot2022B64,
 		"__GTS_ROOT_R1__", testutil.GTSRootR1B64,
 		"__GTS_ROOT_R4__", testutil.GTSRootR4B64,
 		"__REPO__", repo,
