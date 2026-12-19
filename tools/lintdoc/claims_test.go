@@ -181,6 +181,11 @@ func TestCheckClaimsEvidenceMarkers(t *testing.T) {
 			want:  []string{`docs/ADR-061-format.md:10:1: marker of C-002 marks "ADR-061", which the claim does not list`},
 		},
 		{
+			name:  "record lists no claim of the ledger",
+			edits: []string{"- C-001 The claim.\n", "- C-001 The claim.\n- C-003 A claim the ledger does not hold.\n"},
+			want:  []string{"docs/ADR-061-format.md:10:1: marker of C-003 names no claim of the ledger"},
+		},
+		{
 			name:  "no claim",
 			edits: []string{"The rule holds [C-002].\n", "The rule holds [C-002] and [C-003].\n"},
 			want:  []string{"docs/GUIDE.md:5:28: marker of C-003 names no claim of the ledger"},

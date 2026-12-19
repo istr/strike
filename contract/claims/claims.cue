@@ -65,9 +65,10 @@ import "struct"
 // writes status (ADR-049 rule 7).
 #Proof: #NotProvable | #ProofPending | #ProofDone
 
-// #FuncRef names a Go function as <dir>.<Name>: the directory of its package
-// from the root of the module, and the name that go test ./<dir> -run
-// '^<Name>$' selects.
+// #FuncRef names a Go function without a receiver as <dir>.<Name>: the
+// directory of its package from the root of the module, and the name of the
+// function. go test ./<dir> -run '^<Name>$' runs a test so named; a gate check
+// states in its reproduction how its result is reproduced.
 #FuncRef: =~"^[a-z0-9_/-]+\\.[A-Za-z_][A-Za-z0-9_]*$"
 
 // #TestEvidence is a test that proves or safeguards a claim.

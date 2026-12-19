@@ -240,3 +240,6 @@ A record carries at most five revising amendments; a retrospective
 amendment does not count. The revision that would add a sixth is a
 successor in the format above that supersedes the record in full and
 maps every old decision and amendment to its own decisions.
+
+`lintdoc` checks the format of every record from ADR-061 on and the
+amendment count of every record not superseded in full.

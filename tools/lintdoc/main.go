@@ -1,4 +1,4 @@
-// Command lintdoc gates the seven tree-wide source checks that need no Go type
+// Command lintdoc gates the eight tree-wide source checks that need no Go type
 // information: every non-test Markdown, Go, CUE and SVG file in the module
 // tree is printable ASCII; every ADR file on disk is referenced from the ADR
 // index; every base64-encoded DER blob embedded in a source, fixture or
@@ -7,12 +7,14 @@
 // allowlist; every Containerfile, compose file and dev container
 // configuration takes its images by digest and every Containerfile starts only
 // the programs its policy in containers.go names; every relative link in a
-// Markdown file names a file or directory in the tree; and every claim of the
+// Markdown file names a file or directory in the tree; every claim of the
 // claims ledger in contract/claims names what exists, carries its markers and
 // stands in a state its evidence and roadmap items allow, and every claim
-// marker names a claim that lists the place it marks (ADR-061 D5). They walk
-// the module tree from the directory holding go.mod, because most of the
-// covered files sit in directories that hold no Go package at all.
+// marker names a claim that lists the place it marks (ADR-061 D5); and every
+// record from ADR-061 on has the format of ADR-061 D1, and no record carries
+// more revising amendments than ADR-061 D3 allows. They walk the module tree
+// from the directory holding go.mod, because most of the covered files sit in
+// directories that hold no Go package at all.
 //
 // The command takes no arguments: what it checks is the module tree it is run
 // in, not a package pattern. A finding is rendered as file:line:column against
@@ -53,6 +55,9 @@ func main() {
 	}
 	if claimErr := g.checkClaims(); claimErr != nil {
 		log.Fatal(claimErr)
+	}
+	if formatErr := g.checkRecords(); formatErr != nil {
+		log.Fatal(formatErr)
 	}
 	for _, f := range g.found {
 		log.Print(f)

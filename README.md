@@ -86,7 +86,7 @@ first (`make -C test/sigstore-local up`), then build stage_1 from the clone's
 root:
 
 ```sh
-GIT_COMMIT=020bcf3ace66fb762666514346eb2b9a60b35859
+GIT_COMMIT=3e857a9eb9de23535a1c9929f627c2c9cf685aab
 
 podman build -t strike:stage_1 \
   --build-arg GIT_COMMIT=${GIT_COMMIT} \

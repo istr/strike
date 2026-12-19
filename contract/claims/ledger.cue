@@ -10,8 +10,10 @@ ledger: claims: {
 		principles: ["Enforcement is structural, not discretionary"]
 		adrs:       ["ADR-061"]
 		proof:      {provable: false, reason: "a property of the tree at each commit, decided by the gate on every run"}
-		state:      "should"
-		roadmap:    ["item-0205"]
+		state:      "is"
+		evidence: [
+			{check: "tools/lintdoc.recordFormat", reproduction: "Split each file docs/ADR-NNN-*.md with NNN from 061 on at its level-two headings outside fenced code. Status, Context, Decision Drivers, Considered Options, Decision, Assumptions, Consequences, Confirmation, Revisit when and Principles stand in this order, and after them only one section whose title starts with Sources, directly, and then amendments. Considered Options holds at least two items that start with - On. Each such option that no item of Decision names as (On) cites a driver DRn after the words Rejected because. Every DRn that Considered Options or Decision cites is an item - DRn of Decision Drivers, and every such driver is cited by a rejection or by an item of Decision. Assumptions holds the line None. or items that start with - A1, - A2 and on without a gap."},
+		]
 	}
 	"C-002": {
 		statement:  "No record carries more revising amendments than decision 3 allows."
@@ -19,8 +21,10 @@ ledger: claims: {
 		principles: ["Enforcement is structural, not discretionary"]
 		adrs:       ["ADR-061"]
 		proof:      {provable: false, reason: "a property of the tree at each commit, decided by the gate on every run"}
-		state:      "should"
-		roadmap:    ["item-0205"]
+		state:      "is"
+		evidence: [
+			{check: "tools/lintdoc.amendmentFindings", reproduction: "In each file docs/ADR-NNN-*.md, count the level-two headings outside fenced code whose title starts with Amendment, leaving out one whose title reads Considered Options (retrospective) after its date. Leave out every record whose status in the table under By number in docs/ADR-INDEX.md starts with Superseded by. Every other record has at most five, except a record the map frozenAmendments in tools/lintdoc/records.go names, which has exactly the count the map gives; the map names no record that is superseded in full or does not exist."},
+		]
 	}
 	"C-003": {
 		statement:  "Every claim is either in the actual state, with at least one evidence entry that exists and names the claim back and no roadmap item that is not done, or in the target state, with at least one open roadmap item."
