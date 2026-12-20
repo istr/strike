@@ -118,7 +118,7 @@ func TestExecute_WithSSHPeer(t *testing.T) {
 					Type:    "ssh",
 					Address: endpoint.MustParseAuthority("git.example.com"),
 					KnownHosts: []endpoint.HostKey{
-						{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAITestKey"},
+						{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIGdnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dn"},
 					},
 				},
 			},

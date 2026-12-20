@@ -67,7 +67,7 @@ func TestRenderKnownHosts_single_peer(t *testing.T) {
 			Type:    "ssh",
 			Address: endpoint.MustParseAuthority("git.example.com"),
 			KnownHosts: []endpoint.HostKey{
-				{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAITestKey1"},
+				{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIGdnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dn"},
 			},
 		},
 	}
@@ -78,7 +78,7 @@ func TestRenderKnownHosts_single_peer(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 	// The real peer key must not appear.
-	if strings.Contains(got, "AAAAC3NzaC1lZDI1NTE5AAAAITestKey1") {
+	if strings.Contains(got, "AAAAC3NzaC1lZDI1NTE5AAAAIGdnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dn") {
 		t.Error("output should not contain the real peer key")
 	}
 }
@@ -88,15 +88,15 @@ func TestRenderKnownHosts_multiple_peers_sorted(t *testing.T) {
 	peers := []endpoint.Endpoint{
 		endpoint.SSH{
 			Type: "ssh", Address: endpoint.MustParseAuthority("zeta.example"),
-			KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "ZetaKey"}},
+			KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIHp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6"}},
 		},
 		endpoint.SSH{
 			Type: "ssh", Address: endpoint.MustParseAuthority("alpha.example"),
-			KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "AlphaKey"}},
+			KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh"}},
 		},
 		endpoint.SSH{
 			Type: "ssh", Address: endpoint.MustParseAuthority("mu.example"),
-			KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "MuKey"}},
+			KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIG1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1t"}},
 		},
 	}
 	got := string(executor.RenderKnownHosts(peers, fk))
@@ -116,7 +116,7 @@ func TestRenderKnownHosts_host_with_port(t *testing.T) {
 			Type:    "ssh",
 			Address: endpoint.MustParseAuthority("git.example.com:2222"),
 			KnownHosts: []endpoint.HostKey{
-				{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIPortKey"},
+				{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"},
 			},
 		},
 	}
@@ -134,7 +134,7 @@ func TestRenderKnownHosts_mixed_peer_list(t *testing.T) {
 		endpoint.TLS{Type: "https", Address: endpoint.MustParseAuthority("api.example.com"), Trust: testutil.AnchorTrust()},
 		endpoint.SSH{
 			Type: "ssh", Address: endpoint.MustParseAuthority("git.example.com"),
-			KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "MixedKey"}},
+			KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIGdnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dn"}},
 		},
 	}
 	got := string(executor.RenderKnownHosts(peers, fk))
@@ -149,15 +149,15 @@ func TestRenderKnownHosts_order_independence(t *testing.T) {
 	fk := testFrontKey(t)
 	a := endpoint.SSH{
 		Type: "ssh", Address: endpoint.MustParseAuthority("alpha.example"),
-		KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "AlphaKey"}},
+		KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh"}},
 	}
 	b := endpoint.SSH{
 		Type: "ssh", Address: endpoint.MustParseAuthority("beta.example"),
-		KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "BetaKey"}},
+		KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIGJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJi"}},
 	}
 	c := endpoint.SSH{
 		Type: "ssh", Address: endpoint.MustParseAuthority("gamma.example"),
-		KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "GammaKey"}},
+		KnownHosts: []endpoint.HostKey{{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIGdnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dn"}},
 	}
 
 	order1 := executor.RenderKnownHosts([]endpoint.Endpoint{c, a, b}, fk)
@@ -202,7 +202,7 @@ func TestSSHTrustContent_with_ssh_peers(t *testing.T) {
 		endpoint.SSH{
 			Type: "ssh", Address: endpoint.MustParseAuthority("git.example.com"),
 			KnownHosts: []endpoint.HostKey{
-				{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAITestKey"},
+				{KeyType: "ssh-ed25519", Key: "AAAAC3NzaC1lZDI1NTE5AAAAIGdnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dn"},
 			},
 		},
 	}
@@ -235,7 +235,7 @@ func TestSSHTrustContent_with_ssh_peers(t *testing.T) {
 	if !strings.Contains(string(kh), frontKeyLine) {
 		t.Errorf("known_hosts should contain front key:\n%s", kh)
 	}
-	if strings.Contains(string(kh), "AAAAC3NzaC1lZDI1NTE5AAAAITestKey") {
+	if strings.Contains(string(kh), "AAAAC3NzaC1lZDI1NTE5AAAAIGdnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dn") {
 		t.Error("known_hosts should not contain the real peer key")
 	}
 
