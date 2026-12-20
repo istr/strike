@@ -192,6 +192,12 @@ Why the exactness: `AI-ORCHESTRATION.md#why-the-instruction-file-is-a-contract`.
    the sha256 of every script it has the executor write outside the tree,
    and the executor checks it before the first run: a file an earlier run
    left under the same name can stand in for the script.
+10. **A dictated vector is rendered canonically.** When an instruction
+    writes or edits a JSON vector under `test/crossval/`, the author
+    renders the result in the canonical form `test/crossval/README.md`
+    defines -- object keys sorted at every level -- and measures its sha256
+    on that rendering: a key renamed in place can leave the keys out of
+    order, which the canonical-form test rejects.
 
 ## The execution profile is part of the contract
 
