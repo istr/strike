@@ -167,7 +167,10 @@ Why the exactness: `AI-ORCHESTRATION.md#why-the-instruction-file-is-a-contract`.
    written with the tool set `docs/DEVELOPMENT-ENDPOINT-PREMISES.md` lists,
    where `grep` is a busybox applet without `-P`. An invariant a `make`
    target already checks is gated by that target, not restated as a grep:
-   printable ASCII is `make lint-doc`.
+   printable ASCII is `make lint-doc`. A `grep` whose output a gate expects
+   reads one file: the executor's shell can define `grep` as a function
+   that searches several files in parallel and prints their lines in no
+   fixed order.
 8. **A gate on generated output clears it first.** `go generate`
    overwrites but never deletes, and the generated paths are gitignored, so
    output another commit generated survives into a run where `git status`
@@ -185,6 +188,10 @@ Why the exactness: `AI-ORCHESTRATION.md#why-the-instruction-file-is-a-contract`.
    change to one changes the other. A claim that an edit leaves generated
    output unchanged compares two such generations, at the pin and after the
    edit: even a bare `?` marker changes a generated JSON tag (`omitzero`).
+9. **A dictated script is checked before it runs.** An instruction states
+   the sha256 of every script it has the executor write outside the tree,
+   and the executor checks it before the first run: a file an earlier run
+   left under the same name can stand in for the script.
 
 ## The execution profile is part of the contract
 
