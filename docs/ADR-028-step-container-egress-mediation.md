@@ -814,3 +814,29 @@ the FQDN resolved to during this run" and "`connections`: per upstream
 connection", with the items below it, are read as: "per authority, the
 resolved and the dialed addresses and the set of validated identities,
 each the union over the run's connections".
+
+## Amendment 2026-12-20 -- Component 2 records what the amendment of 2026-12-13 seals
+
+Component 2 says that a failed TLS verification is recorded in the
+attestation, and that the mediator captures the upstream identity --
+certificate chain, fingerprint, TLS version, cipher suite, peer hostname
+-- which flows into the deploy attestation alongside the declared peer.
+Since the amendment of 2026-12-13 the deploy attestation seals per
+authority the resolved and dialed addresses and the fingerprints of the
+leaf certificates that validated. The mediator keeps the negotiated TLS
+version and cipher suite in its connection record, which reaches the
+step record and not the attestation; the sealed layer carries them for
+the resolver alone
+([ADR-030](ADR-030-controller-side-connection-recording.md), amendment
+of 2026-12-13). A failed verification closes the connection, is recorded
+in the capsule's records and is never sealed: the attestation records
+what a run accepted. The SSH front follows the same rule
+([ADR-038](ADR-038-protocol-mediated-ssh.md), amendment of 2026-12-20).
+
+**Supersedes, in "Component 2":** "the failure is recorded in the
+attestation" is read as "the failure is recorded in the capsule's
+connection records, not in the attestation", and "The captured identity
+flows into the deploy attestation alongside the declared peer." is read
+as "The fingerprint of the validated leaf certificate flows into the
+deploy attestation as part of the observed peer of its authority; the
+rest of the captured identity stays in the connection record."

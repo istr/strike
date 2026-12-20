@@ -390,3 +390,28 @@ declared in the same shape, is no TLS anchor and is not touched.
 - Suppress the finding. Rejected: it hides a real defect.
 - Remove `leaf` mode. Rejected: a contract change, and leaf pinning is the
   answer to a compromised CA.
+
+## Amendment 2026-12-20 -- primitive.#Base64 admits only canonical padded base64
+
+D2 states that the anchor is a DER certificate in standard padded
+base64, and the field is `primitive.#Base64`. The primitive admitted any
+run of base64 characters with up to two `=` at the end: it checked
+neither the length nor the padding, so a value that does not decode, or
+a second spelling of the same bytes, passed the schema, and only a
+decode behind it could catch the first. `primitive.#Base64` admits
+canonical padded base64 only: a non-empty multiple of four characters,
+padding only at the end, and zero bits where the padding leaves bits
+unused, so every byte string has exactly one admitted form, the one the
+strict decoder of Go's `encoding/base64` accepts:
+
+```text
+^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{4}|[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)$
+```
+
+The rule holds for every field of that type, not only for the anchor:
+the SSH host key of [ADR-038](ADR-038-protocol-mediated-ssh.md), the
+inline trust root of the lane and the Sigstore bundle on the attest
+wire. At `7c64727` every value at such a field in the tree was already
+in that form, apart from test values that do not decode. The change
+narrows the attest wire and is a freeze event under the Beta Definition
+of Done.

@@ -418,3 +418,80 @@ on 2026-12-06:
 - The run hands the socket to the capsule of every step with an ssh peer,
   which dials it for each upstream connection; the dial keeps its checks
   of the path, the socket type and its owner.
+
+## Amendment 2026-12-20 -- D1 is enforced by a grammar, D3 by one host key type, and D7 seals per authority
+
+A review of the front at `af95dfe`
+([executor-lane report](research/REPORT-security-core-and-verification-af95dfe-executor-lane.md),
+finding D11) reproduced that the allowlist of D1 was a prefix test: the
+front admitted every exec request that started with `git-upload-pack` or
+`git-receive-pack` and a space, and the capsule sent the whole string
+upstream, so a suffix after the path, a command substitution or a second
+line reached the peer, and the shell of the account on the peer decided
+whether it ran. A refused request left no record.
+
+**D1, enforced.** The front parses every exec request into one of the
+two command names and one repository path, and refuses everything else.
+The grammar is the form the git client sends over OpenSSH: the name, one
+space, and the path in single quotes, with nothing after it. The path is
+not empty, does not start with `-` (git refuses such a path before it
+sends it), and consists of printable ASCII other than `'` and `!`, the
+two characters git escapes inside the quotes; a path that would need an
+escape is refused. The capsule sends upstream only the command it renders
+from the parsed form -- the name, one space and the path in single
+quotes -- so no byte of the container's request reaches the peer
+unparsed. An exhaustive test over short command strings gates the
+parser.
+
+**Every refusal leaves a record.** The front looks up the token before
+it parses the command. With a valid token, a refused request is recorded
+in the connection records of that step's capsule, with a reason from a
+fixed vocabulary and no byte the container chose, and it ends the
+session: an exec request outside the grammar, any other request type the
+front refuses, a request that arrives while the bridge runs, and a bridge
+asked for after the step's capsule has stopped, which keeps the token
+per-step ephemeral as D5 states. A request whose token is unknown or
+absent has no step to be recorded in and leaves a warning line of the
+front. `env` requests stay accepted: the front reads `STRIKE_PEER` and
+passes nothing upstream. A connection ends with its one session; a
+further channel is refused and the connection closed.
+
+**D3, one host key type.** A declared host key carries the type its blob
+carries: `ssh-ed25519`, `ecdsa-sha2-nistp256` or `ssh-rsa`. The declared
+and the observed host key share one definition, `endpoint.#HostKeyType`,
+and the observed field is `hostKeyType`. `rsa-sha2-512` and
+`rsa-sha2-256` name signature algorithms of an RSA key, not a key type,
+and are no longer a `keyType`. The lane parse decodes every declared
+host key and refuses one whose blob does not parse or whose type differs
+from its `keyType`, as it decodes every TLS anchor
+([ADR-056](ADR-056-tls-trust-anchor-as-inline-certificate.md) D2). The
+upstream client offers only the host key algorithms the declared key
+types admit -- `ssh-ed25519`, `ecdsa-sha2-nistp256`, and `rsa-sha2-512`
+and `rsa-sha2-256` for `ssh-rsa`, no SHA-1 signature and no certificate
+algorithm -- so the server presents a key the lane pinned, where the
+client's own preference order could make it present another and fail
+the pin.
+
+**D7, what is sealed and what is recorded.** The deploy attestation
+seals an observed peer per authority, not a record per connection
+([ADR-028](ADR-028-step-container-egress-mediation.md), amendment of
+2026-12-13): for an SSH peer, the resolved and dialed addresses and the
+set of host keys that validated against the declared anchor, by
+fingerprint and type. The rendered command, its repository path and the
+algorithms the connection negotiated -- key exchange, host key signature
+algorithm, and cipher and MAC in each direction, taken once when the
+connection is set up -- are written to the capsule's connection record
+and reach the step record, not the attestation. A refusal is recorded
+there and never sealed: the attestation records what a run accepted.
+
+**Supersedes, in D7:** "Per mediated SSH connection, when the per-peer
+connection records land (they are Phase-2, currently unbuilt), the
+record splits per ADR-037's no-mixing rule" and "The **observed** part
+(Layer V): the upstream server host-key fingerprint validated against
+the declared anchor, negotiated algorithms, the allowlisted command.
+Session-bound, because the front is the actual upstream client." are
+read as: "The observed part is sealed per authority: the host keys that
+validated against the declared anchor, by fingerprint and type, with the
+resolved and dialed addresses. The negotiated algorithms and the
+allowlisted command with its repository path are recorded per
+connection in the capsule's records and are not sealed."
