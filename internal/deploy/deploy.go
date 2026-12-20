@@ -273,7 +273,7 @@ func ingestRecords(stepKey primitive.Identifier, recs capsule.Records, observed 
 		}
 		sshPort := primitive.Port(s.Port)
 		key := endpoint.Address{Host: primitive.Host(s.Host), Port: &sshPort}.Authority()
-		id := ObservedSSH{Type: "ssh", HostKeyFingerprint: s.HostKeyFingerprint, HostKeyAlgo: endpoint.HostKeyType(s.HostKeyAlgo)}
+		id := ObservedSSH{Type: "ssh", HostKeyFingerprint: s.HostKeyFingerprint, HostKeyType: s.HostKeyType}
 		addObservedPeer(key, s.Resolved, s.Dialed, id, observed)
 		attribution[stepKey] = append(attribution[stepKey], key)
 	}

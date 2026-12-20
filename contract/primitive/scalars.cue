@@ -34,8 +34,11 @@ package primitive
 #OCIName: =~"^[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*)*$"
 
 // #Base64 is standard padded base64 (the proto3-JSON form of a bytes field and
-// the SSH public-key body wire form).
-#Base64: =~"^[A-Za-z0-9+/]+={0,2}$"
+// the SSH public-key body wire form) in its one canonical form: a non-empty
+// multiple of four characters, padding only at the end, and zero bits where
+// the padding leaves bits unused, so every byte string has exactly one
+// admitted form (ADR-056, amendment 2026-12-20).
+#Base64: =~"^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{4}|[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)$"
 
 // _sha256Hex is the shared 64-hex sha256 body, single-sourced and composed by
 // interpolation into the anchored hash patterns (ADR-047).

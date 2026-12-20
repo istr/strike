@@ -400,3 +400,30 @@ column above is the snapshot at ratification.
 >    `git rev-parse <commit>:contract/attest` against that commit's tree.
 >    Every later change to `contract/attest` is the beta-blocking
 >    ratification event the declaration describes.
+
+> **2026-12-20, riding
+> [ADR-038](ADR-038-protocol-mediated-ssh.md) and
+> [ADR-056](ADR-056-tls-trust-anchor-as-inline-certificate.md):**
+>
+> 1. The commit that carries this amendment is the freeze event of
+>    item-0002, ratified through its instruction. In `contract/attest`
+>    the observed SSH identity names the type of its host key
+>    `hostKeyType` where it named it `hostKeyAlgo` (ADR-038, amendment of
+>    2026-12-20). No signed golden carries an observed SSH peer, so none
+>    needs a re-baseline; the cross-validation vector with observed peers
+>    takes the new name in the same commit.
+> 2. Two further changes reach the attest wire through packages it
+>    imports and belong to the same event. `endpoint.#HostKey.keyType`
+>    takes `endpoint.#HostKeyType`, so a declared RSA host key is typed
+>    `ssh-rsa` where it was `rsa-sha2-512` or `rsa-sha2-256`, and
+>    `endpoint.#KeyType` is gone. `primitive.#Base64` admits only
+>    canonical padded base64 (ADR-056, amendment of 2026-12-20); the
+>    signed goldens, the cross-validation vectors and the attestation
+>    fixtures already hold that form. The comparison the freeze
+>    declaration names does not see these two changes, because it
+>    compares `contract/attest` alone; that gap is owned by item-0193.
+> 3. The frozen baseline is `contract/attest` as of the commit that
+>    carries this amendment. A verifier of the freeze declaration compares
+>    `git rev-parse <commit>:contract/attest` against that commit's tree.
+>    Every later change to `contract/attest` is the beta-blocking
+>    ratification event the declaration describes.

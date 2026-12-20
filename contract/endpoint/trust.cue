@@ -36,20 +36,17 @@ import "github.com/istr/strike/contract/primitive"
 	cert: primitive.#Base64 @go(Cert)
 }
 
-// #HostKeyType is the type an SSH host key carries in its blob, as the
-// control plane observed it on the wire.
+// #HostKeyType is the type an SSH host key carries in its blob: the type a
+// lane declares for a host key, and the type of the key the control plane
+// observed on the wire (ADR-038, amendment 2026-12-20).
 #HostKeyType: "ssh-ed25519" | "ecdsa-sha2-nistp256" | "ssh-rsa"
-
-// #KeyType is an SSH host-key algorithm identifier.
-#KeyType: "ssh-ed25519" | "ecdsa-sha2-nistp256" |
-	"rsa-sha2-512" | "rsa-sha2-256"
 
 // SSH server-trust anchor: a host key, one OpenSSH known_hosts line decomposed
 // into typed fields. The trust anchor for an SSH endpoint is the set of host
 // keys the server is permitted to present.
 #HostKey: {
 	@go(HostKey)
-	keyType: #KeyType
+	keyType: #HostKeyType
 	// key is the base64-encoded public key body (no PEM armor).
 	key: primitive.#Base64 @go(Key)
 }

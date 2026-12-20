@@ -105,7 +105,7 @@ func TestObservedPeer_Unmarshal(t *testing.T) {
 		Dialed:   []primitive.IP{"192.0.2.1"},
 		Identity: []deploy.ObservedIdentity{
 			deploy.ObservedTLS{Type: "https", ServerCertFingerprint: primitive.DigestFromHex(strings.Repeat("a", 64))},
-			deploy.ObservedSSH{Type: "ssh", HostKeyFingerprint: primitive.DigestFromHex(strings.Repeat("b", 64)), HostKeyAlgo: endpoint.HostKeyTypeSshEd25519},
+			deploy.ObservedSSH{Type: "ssh", HostKeyFingerprint: primitive.DigestFromHex(strings.Repeat("b", 64)), HostKeyType: endpoint.HostKeyTypeSshEd25519},
 		},
 	}
 	data, err := json.Marshal(orig)
@@ -126,7 +126,7 @@ func TestObservedPeer_Unmarshal(t *testing.T) {
 		{`{"identity": [5]}`, "observed identity[0]"},
 		{`{"identity": [{}]}`, "observed identity[0] missing type discriminator"},
 		{`{"identity": [{"type": "ftp"}]}`, `unknown observed identity type "ftp"`},
-		{`{"identity": [{"type": "ssh", "hostKeyAlgo": 5}]}`, "decode ssh identity[0]"},
+		{`{"identity": [{"type": "ssh", "hostKeyType": 5}]}`, "decode ssh identity[0]"},
 		{`{"identity": [{"type": "https", "serverCertFingerprint": 5}]}`, "decode https identity[0]"},
 	} {
 		var p deploy.ObservedPeer

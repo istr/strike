@@ -50,8 +50,8 @@
             ],
             "identity": [
               {
-                "hostKeyAlgo": "ssh-ed25519",
                 "hostKeyFingerprint": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "hostKeyType": "ssh-ed25519",
                 "type": "ssh"
               }
             ],

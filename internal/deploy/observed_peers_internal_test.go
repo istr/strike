@@ -111,7 +111,7 @@ func TestCollectObservedPeers(t *testing.T) {
 			Host:               "git.example.com",
 			Port:               22,
 			HostKeyFingerprint: sshFP,
-			HostKeyAlgo:        "ssh-ed25519",
+			HostKeyType:        "ssh-ed25519",
 			Resolved:           []netip.Addr{netip.MustParseAddr("192.0.2.1")},
 			Dialed:             netip.MustParseAddr("192.0.2.1"),
 		}},
@@ -159,8 +159,8 @@ func TestCollectObservedPeers(t *testing.T) {
 	if sshID.HostKeyFingerprint != sshFP {
 		t.Errorf("SSH fingerprint = %q, want %q", sshID.HostKeyFingerprint, sshFP)
 	}
-	if sshID.HostKeyAlgo != "ssh-ed25519" {
-		t.Errorf("SSH algo = %q, want ssh-ed25519", sshID.HostKeyAlgo)
+	if sshID.HostKeyType != "ssh-ed25519" {
+		t.Errorf("SSH key type = %q, want ssh-ed25519", sshID.HostKeyType)
 	}
 	if len(sshObs.Dialed) != 1 || sshObs.Dialed[0] != "192.0.2.1" {
 		t.Errorf("SSH Dialed = %v, want [192.0.2.1]", sshObs.Dialed)
@@ -195,7 +195,7 @@ func TestCollectObservedPeers_HonorsSSHPort(t *testing.T) {
 			Host:               "git.example.com",
 			Port:               2222,
 			HostKeyFingerprint: sshFP,
-			HostKeyAlgo:        "ssh-ed25519",
+			HostKeyType:        "ssh-ed25519",
 			Resolved:           []netip.Addr{netip.MustParseAddr("192.0.2.1")},
 			Dialed:             netip.MustParseAddr("192.0.2.1"),
 		}},

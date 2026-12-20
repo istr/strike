@@ -369,8 +369,8 @@ func TestBridge_EndToEnd(t *testing.T) {
 	if got := sshRecs[0].HostKeyFingerprint; !strings.HasPrefix(got.String(), "sha256:") {
 		t.Errorf("HostKeyFingerprint = %q, want sha256: prefix", got)
 	}
-	if sshRecs[0].HostKeyAlgo == "" {
-		t.Error("HostKeyAlgo is empty")
+	if sshRecs[0].HostKeyType == "" {
+		t.Error("HostKeyType is empty")
 	}
 	if len(sshRecs[0].Resolved) == 0 {
 		t.Error("Resolved is empty")

@@ -33,6 +33,7 @@ import (
 	"github.com/istr/strike/internal/closer"
 	"github.com/istr/strike/internal/copier"
 	"github.com/istr/strike/internal/egress"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/mediator"
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/resolver"
@@ -520,7 +521,9 @@ func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, to
 
 	sum := sha256.Sum256(hostKey.Marshal())
 	rec.HostKeyFingerprint = primitive.DigestFromHex(hex.EncodeToString(sum[:]))
-	rec.HostKeyAlgo = hostKey.Type()
+	// hostKey matched a pinned key, and every pinned key carries a declared
+	// endpoint.HostKeyType, so its type is one of them.
+	rec.HostKeyType = endpoint.HostKeyType(hostKey.Type())
 	rec.Decision = mediator.DecisionAllowed
 	fwd.record(rec)
 

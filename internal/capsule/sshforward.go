@@ -10,6 +10,7 @@ import (
 
 	"github.com/istr/strike/internal/clock"
 	"github.com/istr/strike/internal/closer"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/mediator"
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/transport"
@@ -41,10 +42,10 @@ type SSHTarget struct {
 // notarization.
 type SSHConnectionRecord struct {
 	Time               clock.Time
-	Dialed             netip.Addr       // address the upstream dial connected to
-	Host               string           // declared upstream host (no port)
-	HostKeyFingerprint primitive.Digest // "sha256:<hex>" of the validated host key; set on DecisionAllowed
-	HostKeyAlgo        string           // host-key algorithm, e.g. "ssh-ed25519"; set on DecisionAllowed
+	Dialed             netip.Addr           // address the upstream dial connected to
+	Host               string               // declared upstream host (no port)
+	HostKeyFingerprint primitive.Digest     // "sha256:<hex>" of the validated host key; set on DecisionAllowed
+	HostKeyType        endpoint.HostKeyType // type of the validated host key, e.g. "ssh-ed25519"; set on DecisionAllowed
 	Err                string
 	Decision           mediator.Decision
 	Resolved           []netip.Addr // upstream IPs from the DoT lookup

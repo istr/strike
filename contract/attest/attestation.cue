@@ -172,11 +172,11 @@ import (
 
 // ObservedSSH is a validated SSH host identity. hostKeyFingerprint is the
 // SHA-256 of the key the server presented that matched the declared known_hosts
-// anchor; hostKeyAlgo is that key's algorithm.
+// anchor; hostKeyType is that key's type.
 #ObservedSSH: {
 	type!:              "ssh" @go(Type,type=endpoint.CarriageType)
 	hostKeyFingerprint: primitive.#Digest
-	hostKeyAlgo:        endpoint.#HostKeyType
+	hostKeyType:        endpoint.#HostKeyType
 }
 
 // ObservedTLS is a validated HTTPS server identity. serverCertFingerprint is
