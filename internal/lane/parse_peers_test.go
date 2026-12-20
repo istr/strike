@@ -4,13 +4,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/istr/strike/internal/lane"
 )
 
-// TestParse_PeersAccept exercises every valid_*.yaml fixture under
-// testdata/peers/. The fixture list is defined by glob, so adding a
-// new valid_<feature>.yaml automatically extends coverage.
+// TestParse_PeersAccept runs every valid_*.yaml fixture under
+// testdata/peers/ through the parse and the lane validation. The fixture
+// list is defined by glob, so adding a new valid_<feature>.yaml
+// automatically extends coverage.
 func TestParse_PeersAccept(t *testing.T) {
 	matches, err := filepath.Glob("testdata/peers/valid_*.yaml")
 	if err != nil {
@@ -22,12 +21,8 @@ func TestParse_PeersAccept(t *testing.T) {
 
 	for _, path := range matches {
 		t.Run(filepath.Base(path), func(t *testing.T) {
-			fp, fpErr := lane.NewFilePath(path)
-			if fpErr != nil {
-				t.Fatalf("NewFilePath(%s): %v", path, fpErr)
-			}
-			if _, _, _, err := lane.Parse(fp); err != nil {
-				t.Errorf("Parse(%s): unexpected error: %v", path, err)
+			if err := parseAndValidate(t, path); err != nil {
+				t.Errorf("parse and validate %s: unexpected error: %v", path, err)
 			}
 		})
 	}

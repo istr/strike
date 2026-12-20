@@ -16,6 +16,11 @@ func TestAllFixturesBuild(t *testing.T) {
 	if len(fixtures) == 0 {
 		t.Fatal("no fixtures found")
 	}
+	peers, err := filepath.Glob("testdata/peers/*.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixtures = append(fixtures, peers...)
 	for _, path := range fixtures {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			fp, fpErr := lane.NewFilePath(path)

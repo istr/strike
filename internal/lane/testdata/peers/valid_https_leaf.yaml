@@ -52,6 +52,14 @@ steps:
           mode: leaf
           cert: "MIIB5DCCAYugAwIBAgIBAzAKBggqhkjOPQQDAjBCMR0wGwYDVQQKDBRzdHJpa2UgdGVzdCBtYXRlcmlhbDEhMB8GA1UEAwwYc3RyaWtlIGZpeHR1cmUgdGVzdCBsZWFmMCAXDTI2MDEwMTAwMDAwMFoYDzk5OTkxMjMxMjM1OTU5WjBCMR0wGwYDVQQKDBRzdHJpa2UgdGVzdCBtYXRlcmlhbDEhMB8GA1UEAwwYc3RyaWtlIGZpeHR1cmUgdGVzdCBsZWFmMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQiVI+I+3gv+17KN0RFLHKh5Vj71vc75eSOkyMsxFxbFsTNEMTLjVuKFxOelIgsiZJXKZNCX0FBmrfpCkKklCcqNwMG4wDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwHQYDVR0OBBYEFFtwp5gX95/2N9L349xEbCEJ17vUMBoGA1UdEQQTMBGCD2ZpeHR1cmUuaW52YWxpZDAKBggqhkjOPQQDAgNHADBEAiBBt3rXj14WewBTb0EALe2HkJPmF2mJQe7pLJB3w1Dj0QIgeleJrHvu/0MwPMDzilfvebJg1gVTBfCBIxdC6tWyYtg="
 
+  - id: app
+    pack:
+      base: images.example.com/library/alpine@sha256:abababababababababababababababababababababababababababababababab
+      files:
+        - from:
+            step: fetch
+            output: file
+          dest: /file
   - id: deploy
     deploy:
       method:
@@ -65,3 +73,6 @@ steps:
           credential:
             type: bearer
             token: registry-token
+      artifacts:
+        app:
+          step: app

@@ -52,6 +52,14 @@ steps:
           - keyType: ssh-ed25519
             key: AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
 
+  - id: app
+    pack:
+      base: images.example.com/library/alpine@sha256:abababababababababababababababababababababababababababababababab
+      files:
+        - from:
+            step: clone
+            output: tree
+          dest: /tree
   - id: deploy
     deploy:
       method:
@@ -65,3 +73,6 @@ steps:
           credential:
             type: bearer
             token: registry-token
+      artifacts:
+        app:
+          step: app
