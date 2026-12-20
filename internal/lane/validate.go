@@ -62,9 +62,9 @@ func ValidateLane(p *Lane, index map[primitive.Identifier]*Step) error {
 // validateDeclarations runs the checks that read the lane's declarations
 // alone and need nothing from the step index or the DAG: the step kind, the
 // deploy presence and method, the resolver, every signer identity, every
-// token a deploy reads, and every trust anchor. They come first so a bad
-// declaration is reported as such rather than as whatever a later validator
-// happens to reach.
+// token a deploy reads, every trust anchor, and every SSH host key. They come
+// first so a bad declaration is reported as such rather than as whatever a
+// later validator happens to reach.
 func validateDeclarations(p *Lane) error {
 	if err := validateStepKindDisjointness(p); err != nil {
 		return err
@@ -93,7 +93,10 @@ func validateDeclarations(p *Lane) error {
 	if err := validateSecretDeclarations(p); err != nil {
 		return err
 	}
-	return validateTrustAnchors(p)
+	if err := validateTrustAnchors(p); err != nil {
+		return err
+	}
+	return validateHostKeys(p)
 }
 
 // validateSecretReferences checks that every secret a step references is
@@ -884,6 +887,27 @@ func checkTrustAnchor(c endpoint.Certificate, where string) error {
 		cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature); sigErr != nil {
 		return fmt.Errorf(
 			"%s: rootca anchor signature does not verify under its own key: %w", where, sigErr)
+	}
+	return nil
+}
+
+// validateHostKeys decodes every declared SSH host key and checks the type its
+// blob carries against its keyType (ADR-038, amendment 2026-12-20), as
+// validateTrustAnchors decodes every TLS anchor. A lane declares SSH peers on
+// its steps only.
+func validateHostKeys(p *Lane) error {
+	for _, s := range p.Steps {
+		for _, peer := range s.Peers {
+			sp, ok := peer.(endpoint.SSH)
+			if !ok {
+				continue
+			}
+			for i, kh := range sp.KnownHosts {
+				if _, err := kh.Parse(); err != nil {
+					return fmt.Errorf("step %q peer %q knownHosts[%d]: %w", s.ID, sp.Address.Authority(), i, err)
+				}
+			}
+		}
 	}
 	return nil
 }

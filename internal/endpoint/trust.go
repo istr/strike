@@ -1,13 +1,16 @@
 // Package endpoint holds the concept-tier value types for the external network
 // endpoints strike contacts. The TLS trust anchor and the SSH host key are both
-// generated into cue_types_gen.go; this file carries the two behaviours the
-// generator cannot express. The package depends only on primitive.
+// generated into cue_types_gen.go; this file carries the behaviors the
+// generator cannot express. Of strike's own packages it depends only on
+// primitive.
 package endpoint
 
 import (
 	"crypto/x509"
 	"encoding/base64"
 	"fmt"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/istr/strike/internal/primitive"
 )
@@ -43,4 +46,23 @@ func CertificateFromDER(der []byte, mode CertificateMode) Certificate {
 // the key type, a space, and the base64-encoded public key.
 func (k HostKey) KnownHostsLine() string {
 	return string(k.KeyType) + " " + k.Key.String()
+}
+
+// Parse decodes the host key into an SSH public key and checks that the type
+// its blob carries is the declared keyType. Base64 and the SSH wire form are
+// decoded here, at the lane parse, as Certificate.Parse decodes a TLS anchor
+// (ADR-038, amendment 2026-12-20).
+func (k HostKey) Parse() (ssh.PublicKey, error) {
+	blob, err := base64.StdEncoding.DecodeString(k.Key.String())
+	if err != nil {
+		return nil, fmt.Errorf("endpoint: host key is not standard base64: %w", err)
+	}
+	pub, parseErr := ssh.ParsePublicKey(blob)
+	if parseErr != nil {
+		return nil, fmt.Errorf("endpoint: host key is not an SSH public key: %w", parseErr)
+	}
+	if pub.Type() != string(k.KeyType) {
+		return nil, fmt.Errorf("endpoint: host key carries type %q, keyType declares %q", pub.Type(), k.KeyType)
+	}
+	return pub, nil
 }
