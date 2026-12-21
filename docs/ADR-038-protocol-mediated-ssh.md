@@ -561,3 +561,73 @@ no certificate algorithm" are read as: "A declared host key carries the
 type its blob carries, one of `endpoint.#HostKeyType` (ADR-062 D4)."
 and "the host key algorithms of ADR-062 D4, no SHA-1 signature and no
 certificate algorithm".
+
+## Amendment 2026-12-21 -- the connection closes before the bridge is joined, a capsule stops with its step, and a global request is refused
+
+Reading the front, the capsule and golang.org/x/crypto v0.61.0 at
+`8d3a1ff` for the implementation showed that one sentence of the
+preceding amendment cannot hold, and left four points to settle.
+
+**The connection closes first, then the bridge is joined.** A bridge
+copies in three directions, and a copy from or to the container ends
+only when the container ends its side or when the connection ends:
+closing the channel on the side of the front releases neither a read
+that waits for the container nor a write that waits for its window. A
+front that joins the bridge before it closes the connection is therefore
+held by a container that sends nothing and grants nothing. At a refusal
+the front cancels the context of the session, closes the connection,
+reads what is left of its requests and channels so that the transport
+can end, and then joins the bridge
+([ADR-052](ADR-052-execution-is-completely-lock-free.md) D2). It takes
+this way after every refusal, whether a bridge runs or not: a refused
+connection is closed at once.
+
+**The bridge ends its own session.** When the command on the peer has
+ended and its output is copied, the bridge sends the container the end
+of the output, the exit status and the close of the channel, and joins
+its copy of the container's stdin after that. A command that ends while
+the container still holds its stdin open -- a repository that does not
+exist -- therefore ends the session of the container instead of leaving
+both sides waiting for each other.
+
+**The context reaches the dial.** The context of a session bounds the
+connection to the peer from its first packet: the TCP dial, the SSH
+handshake, the signatures of the host ssh-agent and the running command
+all end with it. The front cancels it at a refusal and when the
+connection of the container ends.
+
+**A capsule stops with its step.** The capsule of a run step stops when
+its container is gone, before the run reads its records, and the sweep
+at the end of the lane remains as the backstop. From then on its tokens
+open nothing, as D5 states with "per-step ephemeral".
+
+**A global request is a refusal.** A global request belongs to the
+connection and not to a session; `tcpip-forward`, which asks for a remote
+port forward, is one. The front refuses every global request, and every
+one but `keepalive@openssh.com` is a refusal like any other, with the
+sixth reason `global-request-refused`: it ends the connection, and with a
+valid token it is recorded. OpenSSH asks for a remote forward before it
+opens the session that carries the token, so the front keeps such a
+refusal until the token is known and acts on it before any command runs;
+on a connection that ends without a valid token it leaves a warning line
+of the front. `keepalive@openssh.com` is answered with a failure, which a
+client counts as a sign of life, and leaves nothing.
+
+**What a connection leaves.** A connection leaves at most one connection
+record and at most one refusal record. The record of a connection the
+bridge opened, or failed to open, stands unchanged when a refusal
+follows it: both happened. A refusal record carries the time, the
+declared host and port and the reason, and nothing else. What arrives
+after the first refusal is read and not recorded.
+
+**Supersedes, in the preceding amendment of 2026-12-21:** "and the front
+waits for the bridge to return before it closes the connection" is read
+as: "and the front closes the connection and then waits for the bridge to
+return". "**Five reasons name a refusal.** A refusal record names one of
+`exec-outside-grammar`, `request-type-refused`, `request-during-bridge`,
+`capsule-stopped` and `further-channel`." is read with
+`global-request-refused` as a sixth reason. "a run reads the records of a
+capsule when its step ends, before the capsule stops, so no run reads
+that record" is read as: "a run reads the records of a capsule once,
+right after the capsule has stopped, so it reads that record only when
+the refusal falls between the two".
