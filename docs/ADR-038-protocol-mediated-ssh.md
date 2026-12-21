@@ -495,3 +495,69 @@ validated against the declared anchor, by fingerprint and type, with the
 resolved and dialed addresses. The negotiated algorithms and the
 allowlisted command with its repository path are recorded per
 connection in the capsule's records and are not sealed."
+
+## Amendment 2026-12-21 -- every refusal ends its session, the session bounds its bridge, and the algorithms follow ADR-062
+
+The planning of the front and the capsule at `50f20dd` settled what the
+amendment of 2026-12-20 left to the implementation.
+
+**Every refusal ends its session.** The front ends the session at every
+request it refuses, with a valid token or without one. With a valid
+token the refusal is recorded in the connection records of that step's
+capsule; without one it leaves a warning line of the front. A request
+that arrives before the `env` request that carries the token has no
+token. The OpenSSH client sends `x11-req`, `auth-agent-req` and
+`pty-req` before `env`, but under the configuration strike gives the
+step container -- no agent socket, and an `/etc/ssh` of strike's that
+shadows the `ssh_config` of the image -- a git client sends none of
+them.
+
+**The session bounds its bridge.** Each session carries a context that
+the front cancels when it ends the session. The bridge closes its
+upstream connection when that context ends, and the front waits for the
+bridge to return before it closes the connection
+([ADR-052](ADR-052-execution-is-completely-lock-free.md) D2). A refusal
+during the bridge therefore ends the upstream at once, not when the
+upstream next writes.
+
+**Channels are read for the life of the connection.** The front reads
+new channels during and after the session. After a session that ended
+normally it waits for the client to disconnect. A second session
+channel, and a channel of any other type before or after the session,
+is refused and closes the connection at once. The connection still
+carries one session.
+
+**Five reasons name a refusal.** A refusal record names one of
+`exec-outside-grammar`, `request-type-refused`, `request-during-bridge`,
+`capsule-stopped` and `further-channel`. A further channel is recorded
+when the session before it carried a valid token. A bridge asked for
+after the step's capsule has stopped is recorded and also leaves a
+warning line of the front: a run reads the records of a capsule when
+its step ends, before the capsule stops, so no run reads that record.
+
+**The path, byte by byte.** The repository path consists of the bytes
+0x20 to 0x7E, the space included, other than `'` and `!`. Control
+bytes, 0x7F and every byte above it are refused; there is no UTF-8
+path. A path that git would send with an escape inside the quotes stays
+refused.
+
+**The algorithms follow ADR-062.**
+[ADR-062](ADR-062-ssh-and-tls-algorithm-policy.md) widens
+`endpoint.#HostKeyType` by `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`
+and four ML-DSA types, and the upstream client offers the host key
+algorithms of its decision 4: the list of its decision 1, narrowed by
+the lane and by the types of the declared keys, read from the parsed
+keys, with `ssh-rsa` mapped to `rsa-sha2-512` and `rsa-sha2-256`. The
+key exchange, cipher and MAC lists of the upstream client and of the
+front follow ADR-062 decisions 1 and 9. The front holds one host key per
+admitted host key type it can generate, and the container's
+`ssh_known_hosts` lists them all.
+
+**Supersedes, in the amendment of 2026-12-20:** "A declared host key
+carries the type its blob carries: `ssh-ed25519`, `ecdsa-sha2-nistp256`
+or `ssh-rsa`." and "`ssh-ed25519`, `ecdsa-sha2-nistp256`, and
+`rsa-sha2-512` and `rsa-sha2-256` for `ssh-rsa`, no SHA-1 signature and
+no certificate algorithm" are read as: "A declared host key carries the
+type its blob carries, one of `endpoint.#HostKeyType` (ADR-062 D4)."
+and "the host key algorithms of ADR-062 D4, no SHA-1 signature and no
+certificate algorithm".
