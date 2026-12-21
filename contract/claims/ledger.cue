@@ -61,4 +61,51 @@ ledger: claims: {
 		state:      "is"
 		evidence:   [{test: "tools/lintdoc.TestCheckClaimsRetired"}]
 	}
+	"C-006": {
+		statement:   "Every SSH connection of a lane, strike as client or as server, offers exactly the admitted values of each list, in the order of the contract."
+		sources:     ["ADR-062 D1", "ADR-062 D4", "ADR-062 D5", "ADR-062 D9"]
+		principles:  ["Peers are declared", "Restricted by default, relaxed only with reason"]
+		adrs:        ["ADR-062", "ADR-038"]
+		proof:       {provable: false, reason: "a property of each connection, decided by the lists strike hands to x/crypto on every run"}
+		assumptions: ["x/crypto v0.61.0 implements the listed SSH algorithms correctly (ADR-062 A1)"]
+		state:       "should"
+		roadmap:     ["item-0002"]
+	}
+	"C-007": {
+		statement:   "Every TLS connection of a lane, strike as client or as server, completes only with a negotiated suite and group in the admitted sets."
+		sources:     ["ADR-062 D2", "ADR-062 D5", "ADR-062 D7", "ADR-062 D9"]
+		principles:  ["Peers are declared", "Enforcement is structural, not discretionary"]
+		adrs:        ["ADR-062", "ADR-032"]
+		proof:       {provable: false, reason: "a property of each connection, decided by the check after each handshake on every run"}
+		assumptions: ["crypto/tls of Go 1.27.5 implements the listed TLS algorithms correctly (ADR-062 A1)"]
+		state:       "should"
+		roadmap:     ["item-0002"]
+	}
+	"C-008": {
+		statement:  "No enum of the policy admits an algorithm that x/crypto or crypto/tls marks insecure, a SHA-1-based signature, MAC or key exchange, DSA, or a TLS suite with CBC or without forward secrecy."
+		sources:    ["ADR-062 D3"]
+		principles: ["Restricted by default, relaxed only with reason"]
+		adrs:       ["ADR-062"]
+		proof:      {provable: false, reason: "a property of the contract at each commit, decided by a test on every run"}
+		state:      "should"
+		roadmap:    ["item-0002"]
+	}
+	"C-009": {
+		statement:  "A lane in which an SSH peer has no admitted host key algorithm for its declared keys is rejected when the lane is parsed."
+		sources:    ["ADR-062 D6"]
+		principles: ["Enforcement is structural, not discretionary", "Peers are declared"]
+		adrs:       ["ADR-062", "ADR-038"]
+		proof:      {provable: false, reason: "a property of each lane, decided by the parse on every run"}
+		state:      "should"
+		roadmap:    ["item-0002"]
+	}
+	"C-010": {
+		statement:  "Without a lane declaration, every list puts tier 1 before tier 2 before tier 3."
+		sources:    ["ADR-062 D1", "ADR-062 D2", "ADR-062 D8"]
+		principles: ["Restricted by default, relaxed only with reason", "Meaning is single-sourced"]
+		adrs:       ["ADR-062"]
+		proof:      {provable: false, reason: "a property of the contract at each commit, decided by a test on every run"}
+		state:      "should"
+		roadmap:    ["item-0002"]
+	}
 }

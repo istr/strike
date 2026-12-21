@@ -76,7 +76,7 @@ referenced here at all.
 | 029 | [Peers are container-egress contracts; the OCI peer type is removed](ADR-029-peers-are-container-egress.md) | Accepted; amended by ADR-033, ADR-038 | Peers are declared; Identity is asymmetric; Digest-pinned references; Enforcement is structural; Code is liability |
 | 030 | [Controller-side connection recording follows the trust chain, not the connection count](ADR-030-controller-side-connection-recording.md) | Accepted; superseded in part by ADR-051 | Runtime is attested; Identity is asymmetric; Digest-pinned references; Code is liability; Observation over declaration |
 | 031 | [pasta --splice-only Toolchain Dependency and Platform Support](ADR-031-pasta-splice-only-dependency.md) | Accepted | No root; Peers are declared; Digest-pinned references; Reproducibility; Code is liability; Enforcement is structural |
-| 032 | [Peer TLS version floor](ADR-032-peer-tls-version-floor.md) | Accepted | Restricted by default; Peers are declared; Code is liability |
+| 032 | [Peer TLS version floor](ADR-032-peer-tls-version-floor.md) | Accepted; superseded in part by ADR-062 | Restricted by default; Peers are declared; Code is liability |
 | 033 | [SSH Peer Egress and Unified Capsule Mediation](ADR-033-ssh-peer-egress-and-unified-mediation.md) | Accepted; superseded in part by ADR-038 | Peers are declared; Identity is asymmetric; No root; Runtime is attested; Code is liability; Enforcement is structural |
 | 034 | [Symlink Containment at Wrap and Mount](ADR-034-symlink-containment.md) | Accepted | Restricted by default; Reproducibility; Digest-pinned references; Code is liability; Enforcement is structural |
 | 035 | [Build payload stays in the engine; outputs are workdir-volume projections](ADR-035-build-payload-in-engine.md) | Accepted; amended by ADR-036, ADR-046 | Containers are the only storage; Enforcement is structural; Reproducibility; Digest-pinned references; CUE first; Code is liability |
@@ -106,6 +106,7 @@ referenced here at all.
 | 059 | [Every published SBOM is named by the sealed provenance, and the image SBOM is a signed statement of its own](ADR-059-sbom-sealed-digest-and-signed-statement.md) | Accepted; amended by ADR-060 | Runtime is attested; Digest-pinned references; Reproducibility; Observation over declaration; Enforcement is structural; Meaning is single-sourced; CUE first; Code is liability |
 | 060 | [The version of strike is a constant of its source, set by one commit per release](ADR-060-version-as-constant-of-the-source.md) | Accepted | Reproducibility; Runtime is attested; No shell; No exec; CUE first; Code is liability; Enforcement is structural |
 | 061 | [Decision records argue the options they reject, and every claim is kept in a ledger](ADR-061-decision-records-and-claims-ledger.md) | Accepted | Enforcement is structural; Meaning is single-sourced; Observation over declaration; CUE first; Reproducibility; Code is liability |
+| 062 | [A lane can only narrow the fixed, tiered set of SSH and TLS algorithms strike offers](ADR-062-ssh-and-tls-algorithm-policy.md) | Accepted | Restricted by default; Peers are declared; Enforcement is structural; Meaning is single-sourced; CUE first; Code is liability |
 
 ## By principle
 
@@ -121,7 +122,7 @@ ADR-019, ADR-020, ADR-021, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027,
 ADR-028, ADR-029, ADR-030, ADR-031, ADR-032, ADR-033, ADR-034, ADR-035,
 ADR-036, ADR-037, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043,
 ADR-044, ADR-045, ADR-046, ADR-047, ADR-048, ADR-049, ADR-051, ADR-052,
-ADR-054, ADR-055, ADR-056, ADR-057, ADR-058, ADR-059, ADR-060, ADR-061.
+ADR-054, ADR-055, ADR-056, ADR-057, ADR-058, ADR-059, ADR-060, ADR-061, ADR-062.
 
 ### No shell
 
@@ -139,7 +140,7 @@ ADR-031, ADR-033, ADR-057.
 ### CUE first
 
 ADR-004, ADR-010, ADR-015, ADR-017, ADR-022, ADR-027, ADR-035, ADR-039,
-ADR-041, ADR-042, ADR-047, ADR-048, ADR-049, ADR-059, ADR-060, ADR-061.
+ADR-041, ADR-042, ADR-047, ADR-048, ADR-049, ADR-059, ADR-060, ADR-061, ADR-062.
 
 ### Secrets are typed
 
@@ -154,7 +155,7 @@ ADR-051, ADR-052, ADR-053, ADR-054, ADR-056, ADR-057, ADR-059, ADR-060.
 ### Peers are declared
 
 ADR-005, ADR-007, ADR-022, ADR-024, ADR-025, ADR-028, ADR-029,
-ADR-031, ADR-032, ADR-033, ADR-038, ADR-040, ADR-052, ADR-054, ADR-056, ADR-058.
+ADR-031, ADR-032, ADR-033, ADR-038, ADR-040, ADR-052, ADR-054, ADR-056, ADR-058, ADR-062.
 
 ### Identity is asymmetric
 
@@ -180,18 +181,18 @@ ADR-026, ADR-035, ADR-036, ADR-046.
 
 ### Restricted by default, relaxed only with reason
 
-ADR-032, ADR-034, ADR-055, ADR-056, ADR-057, ADR-058.
+ADR-032, ADR-034, ADR-055, ADR-056, ADR-057, ADR-058, ADR-062.
 
 ### Enforcement is structural, not discretionary
 
 ADR-005, ADR-006, ADR-022, ADR-024, ADR-025, ADR-028, ADR-029,
 ADR-031, ADR-033, ADR-034, ADR-035, ADR-036, ADR-037, ADR-038, ADR-041, ADR-043,
 ADR-044, ADR-045, ADR-046, ADR-048, ADR-049, ADR-051, ADR-052, ADR-053,
-ADR-054, ADR-055, ADR-056, ADR-057, ADR-058, ADR-059, ADR-060, ADR-061.
+ADR-054, ADR-055, ADR-056, ADR-057, ADR-058, ADR-059, ADR-060, ADR-061, ADR-062.
 
 ### Meaning is single-sourced
 
-ADR-044, ADR-047, ADR-048, ADR-049, ADR-057, ADR-059, ADR-061.
+ADR-044, ADR-047, ADR-048, ADR-049, ADR-057, ADR-059, ADR-061, ADR-062.
 
 ### Observation over declaration
 

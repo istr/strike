@@ -5,6 +5,15 @@
 Accepted. Supersedes in part ADR-008 (cryptographic primitives) and the
 earlier TLS-1.3-minimum requirement, which mandated TLS 1.3 on every hop.
 
+> **Superseded in part by [ADR-062](ADR-062-ssh-and-tls-algorithm-policy.md):**
+> the TLS 1.2 set admits the two ECDHE ChaCha20-Poly1305 suites in
+> tier 3 of ADR-062 D2, so only CBC and AES-CCM stay excluded; and the
+> TLS 1.3 suites a lane admits are enforced after the handshake
+> (ADR-062 D7): Go still fixes the suites a client offers, and a
+> connection whose negotiated suite the lane does not admit is closed.
+> The version floor, the split between controlled and external-peer
+> hops, and one shared construction of the client configuration stand.
+
 ## Context
 
 strike establishes TLS on hops of two kinds:

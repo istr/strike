@@ -1,0 +1,467 @@
+# ADR-062: A lane can only narrow the fixed, tiered set of SSH and TLS algorithms strike offers
+
+## Status
+
+Accepted, 2026-12-21. Drafted against
+`50f20dd2d366e64ff51f9730cce146e815c669f1`. Written in the format of
+[ADR-061](ADR-061-decision-records-and-claims-ledger.md).
+
+Introduces an algorithm policy for every SSH and TLS connection of a
+lane, strike as client and as server, and a lane declaration that narrows
+it. Leaves the trust anchors of
+[ADR-024](ADR-024-ssh-peer-server-trust-enforcement.md) and
+[ADR-056](ADR-056-tls-trust-anchor-as-inline-certificate.md) unchanged.
+
+Supersedes in part [ADR-032](ADR-032-peer-tls-version-floor.md), whose
+TLS 1.2 set excludes ChaCha20-Poly1305 and whose TLS 1.3 suites cannot
+be restricted: D2 admits the ChaCha20 suites in tier 3, and D7 enforces
+the TLS 1.3 suites a lane admits. Amends
+[ADR-038](ADR-038-protocol-mediated-ssh.md), whose amendment of
+2026-12-20 offers only the host key algorithms the declared key types
+admit, for three key types: D4 widens `#HostKeyType` and takes the
+offered algorithms from the list of D1. ADR-038 records it in its
+amendment of 2026-12-21.
+
+Prompted by item-0002: the upstream SSH client negotiates host key
+algorithms without restriction, so a declared RSA key can be
+authenticated with a SHA-1 signature.
+
+## Context
+
+What strike offers at `50f20dd`:
+
+- **SSH upstream (capsule bridge).** The client config sets only the
+  user, the agent signers and the pinned host key callback
+  (`internal/capsule/capsule.go:506-510`). golang.org/x/crypto v0.61.0
+  therefore offers its own defaults:
+  - host keys: certificate algorithms and `ssh-rsa` with SHA-1
+    (`ssh/common.go:179-194`),
+  - key exchange: `diffie-hellman-group14-sha1`, which x/crypto itself
+    marks insecure (`ssh/common.go:98-112`),
+  - MACs: `hmac-sha1` and the insecure `hmac-sha1-96`
+    (`ssh/common.go:147-158`).
+
+  The host key pin is a byte comparison (`capsule.go:433-449`). It
+  catches a wrong key, but not a weak signature over the right key. The
+  default host key order also puts ECDSA before Ed25519. A server that
+  holds both keys, for a lane that declares only the Ed25519 key,
+  presents the ECDSA key, and the pin fails although a declared key
+  exists.
+- **TLS clients.** `internal/transport/dial.go:23-36` limits TLS 1.2 to
+  the four AEAD/ECDHE suites of BSI TR-02102-2 and sets no groups.
+  `internal/registry/reads.go:50` builds its own config, with TLS 1.2 as
+  the minimum and no suite restriction. crypto/tls of Go 1.27.5:
+  - ignores the order of `CipherSuites` and does not let TLS 1.3 suites
+    be configured (`crypto/tls/common.go:730-745`),
+  - ignores the order of `CurvePreferences` (`common.go:809-811`),
+  - offers PQC hybrids first and demotes 256-bit ECC by default
+    (`defaults.go:26-49`),
+  - has no setting for signature schemes, and `ConnectionState` reports
+    only the suite and the group.
+- **Whose order decides.** In SSH the first algorithm of the *client's*
+  list that the server also supports wins (RFC 4253 section 7.1;
+  `findCommon` in x/crypto `ssh/common.go:416-428`). A server-led order
+  exists only as `draft-bider-ssh-server-algs-00`, which x/crypto does
+  not implement. In TLS the server selects, and a Go client cannot state
+  an order at all.
+
+Reference positions:
+
+- **BSI TR-02102-4, version 2026-01** (SSH):
+  - Key exchange: DH group exchange with p of at least 3000 bits,
+    DH groups 15 and 16, and ECDH over P-256, P-384 and P-521, each
+    until 2031.
+  - Encryption: AES-GCM and AES-CTR.
+  - MAC: HMAC-SHA-256 and HMAC-SHA-512.
+  - Server authentication: ECDSA over P-256, P-384 and P-521, X.509
+    ECDSA, and DSA until 2029.
+  - Neither Curve25519, Ed25519, RSA nor ChaCha20 is listed.
+  - Section 3.3 announces the hybrids `mlkem768nistp256-sha256` and
+    `mlkem1024nistp384-sha384` once their RFC exists. RFC 10042 (August
+    2026) defines them together with `mlkem768x25519-sha256`. x/crypto
+    implements only the last.
+  - Section 3.2.1 asks implementations to give recommended algorithms
+    high priority and others low priority or none.
+- **BSI on the omissions.** The omission is a preference, not a verdict.
+  - Curve25519: an IFG decision of 2019 reports no known cryptanalytic
+    argument against it for ECDH, but a general preference for
+    verifiably random curves.
+  - ChaCha20: a reply of 2023 reports no known weakness in ChaCha20 or
+    ChaCha20-Poly1305, and a preference for AES because of its NIST
+    selection and long analysis.
+  - TR-03116-4 (2025) lets federal TLS servers offer a ChaCha20 suite
+    below the TR-02102-2 suites where interoperability requires it.
+  - The TR-02102 web page (December 2026) admits X25519MLKEM768 in
+    TLS 1.3.
+  - A BSI notice of 15 December 2026, updated 18 December, advises as a
+    precaution replacing 256-bit curves promptly by curves of at least
+    384 bits. The cryptanalytic results behind it are preprints and not
+    validated.
+- **ECCG Agreed Cryptographic Mechanisms v3.0 (December 2026).** Lists
+  X25519, X448 and EdDSA as admissible and X25519MLKEM768 as
+  recommended. It still agrees no stream cipher.
+- **ANSSI.** Accepts x25519, x448 and ChaCha20 in its TLS guide and its
+  selection guide.
+- **Security levels in tier 2 of the key exchange list.**
+  - NIST SP 800-57 Part 1 Rev. 5 (Table 2) rates P-256 at 128 bits,
+    P-384 at 192 and P-521 at 256.
+  - 4096-bit MODP DH (group 16) is rated at 152 bits by NIST SP 800-56A
+    Rev. 3 (Appendix D, Table 25, as an upper bound) and by RFC 9142
+    (Table 4), and at 150 bits by RFC 3526 (section 8) and RFC 7919
+    (Appendix A.3).
+  - Guidance that ranks finite-field DH below ECDH gives cost and
+    bandwidth as the reason, not strength. OpenSSH 10.0 removed it from
+    the server defaults for that reason.
+- **Keys strike generates itself.** The SSH front holds one Ed25519 host
+  key (`internal/front/front.go:58`). The mediator's CA and its leaves
+  use ECDSA P-256 (`internal/transport/ca.go:66,181`).
+- **ML-DSA for SSH.** Exists only as drafts:
+  `draft-sfluhrer-ssh-mldsa-08` and `draft-ietf-sshm-composite-sigs-01`.
+  x/crypto implements `ssh-mldsa-44`, `-65`, `-87` and
+  `ssh-mldsa44-ed25519` from them, under Go 1.27 outside FIPS 140 v1.0
+  mode (`ssh/doc.go:20-21`, `ssh/mldsa.go:5`).
+- **X448.** Neither x/crypto/ssh nor crypto/tls implements it.
+
+## Decision Drivers
+
+- DR1 No algorithm that is broken or deprecated as insecure is offered
+  on a connection of a lane.
+- DR2 SSH and TLS follow one policy: the same tiers, the same kind of
+  declaration and the same failure behaviour.
+- DR3 When the admitted set and the peer's offer intersect, the
+  handshake succeeds; the order never causes a failure.
+- DR4 Quantum-safe mechanisms come first wherever the libraries strike
+  uses implement them.
+- DR5 A lane reaches the strict BSI TR-02102 profile by declaration
+  alone. Without a declaration, BSI-recommended algorithms still come
+  before other admissible ones (TR-02102-4 section 3.2.1).
+- DR6 The policy a lane runs under can be read from the lane: admitted
+  values come from enums, the order is fixed and documented, and
+  nothing is free text.
+- DR7 The outcome depends on the admitted set, not on the order of a
+  declaration.
+- DR8 strike implements no cryptographic algorithm and no protocol
+  extension. It uses x/crypto and crypto/tls as they are.
+- DR9 Common git hosts and registries stay reachable under the default
+  policy.
+- DR10 A lane states its policy once, for all of its connections.
+- DR11 Membership and order are defined in one place.
+- DR12 Keys strike generates itself follow the precautionary BSI advice
+  of December 2026: curves of at least 384 bits.
+
+## Considered Options
+
+For the order (D1, D2):
+
+- O1 The lane declares a preference order, which strike sends as the
+  SSH client order. Rejected because crypto/tls ignores a client order,
+  so TLS could not follow it (DR2), and because two lanes with the same
+  set could then negotiate differently (DR7).
+- O2 strike's fixed, documented order; the lane narrows the set.
+  Chosen (D1, D2, D5).
+- O3 The server's order. Rejected because SSH gives the client's order
+  priority, and a server-led order would need a protocol extension that
+  exists only as a draft and that x/crypto does not implement (DR8).
+
+For the base of the lists (D1 to D3):
+
+- O4 BSI TR-02102 strictly. Rejected because x/crypto implements none
+  of the hybrids BSI announces for SSH, so SSH would get no quantum-safe
+  key exchange (DR4), and because hosts without an ECDSA host key would
+  become unreachable (DR9).
+- O5 BSI TR-02102 as the base, plus documented deviations for
+  algorithms that ECCG ACM v3 or ANSSI admit and that no source deems
+  insecure. Chosen (D1, D2, D3).
+- O6 BSI TR-02102 as the base, with deviations for quantum-safe
+  algorithms only. Rejected because hosts with only Ed25519 or RSA host
+  keys would become unreachable (DR9), while the strict profile is
+  reachable by declaration under O5 anyway (DR5).
+- O7 The library defaults minus what the library marks insecure.
+  Rejected because membership and order would change with a library
+  release, without a decision (DR6).
+
+For the ordering rule (D1, D2):
+
+- O8 Three tiers in every list: 1 quantum-safe, 2 BSI-recommended,
+  3 other admissible; the stronger first within a tier. Chosen (D1, D2).
+- O9 Strength alone, regardless of listing. Rejected because the
+  default order would put algorithms BSI does not list before ones it
+  recommends (DR5).
+
+For the declaration (D5, D6):
+
+- O10 One lane-wide declaration with an explicit subset per list, its
+  values taken from the enums. Chosen (D5, D6).
+- O11 A declaration on each endpoint. Rejected because a lane would
+  state its policy at every endpoint (DR10).
+- O12 A named profile. Rejected because what a profile admits could
+  not be read from the lane (DR6).
+
+For the place of the order (D8):
+
+- O13 One ordered list per enum in the contract, emitted to Go by
+  genenums. Chosen (D8).
+- O14 A Go slice beside the policy, which a test pins to the enum.
+  Rejected because membership would stand in CUE and order in Go
+  (DR11).
+
+For TLS 1.3 (D7):
+
+- O15 After each TLS handshake, strike checks the negotiated suite and
+  group against the admitted set and closes the connection when they
+  fall outside it. Chosen (D7).
+- O16 Leave TLS 1.3 suites to Go. Rejected because a strict lane could
+  not exclude ChaCha20 in TLS 1.3 (DR5).
+
+For the sides where strike is the server (D9):
+
+- O17 The SSH front holds one host key per admitted host key type it can
+  generate, and the container's client picks among them by its own
+  order. Chosen (D9).
+- O18 The SSH front holds one host key of the first admitted type.
+  Rejected because a container client that lacks that type could not
+  connect, although the lane admits types it supports (DR3).
+- O19 The mediator's CA and leaf keys use ECDSA P-384. Chosen (D9).
+- O20 The mediator's CA and leaf keys stay on ECDSA P-256.
+  Rejected because P-256 is a 256-bit curve (DR12).
+
+## Decision
+
+1. **SSH lists (O2), (O5), (O8).** strike offers these algorithms on
+   every SSH connection it opens for a lane, in this order, narrowed by
+   the lane (D5). Serves DR1, DR3, DR4, DR5, DR7, DR9.
+
+   | List | Tier 1 | Tier 2 | Tier 3 |
+   |---|---|---|---|
+   | key exchange | `mlkem768x25519-sha256` | `ecdh-sha2-nistp521`, `ecdh-sha2-nistp384`, `diffie-hellman-group16-sha512`, `ecdh-sha2-nistp256` | `curve25519-sha256` |
+   | cipher | -- | `aes256-gcm@openssh.com`, `aes128-gcm@openssh.com`, `aes256-ctr`, `aes192-ctr`, `aes128-ctr` | `chacha20-poly1305@openssh.com` |
+   | MAC | -- | `hmac-sha2-512-etm@openssh.com`, `hmac-sha2-256-etm@openssh.com`, `hmac-sha2-512`, `hmac-sha2-256` | -- |
+   | host key | `ssh-mldsa-87`, `ssh-mldsa-65`, `ssh-mldsa44-ed25519`, `ssh-mldsa-44` | `ecdsa-sha2-nistp521`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp256` | `ssh-ed25519`, `rsa-sha2-512`, `rsa-sha2-256` |
+
+   Deviations from TR-02102-4, each documented here:
+   - Tier 1 and tier 3 as a whole.
+   - AES-GCM in the OpenSSH form that x/crypto implements.
+   - The encrypt-then-MAC forms of the two listed HMACs, ranked first
+     because the construction is stronger.
+
+   Within tier 2 of the key exchange list the order follows the security
+   levels in the Context: P-521 (256 bits), P-384 (192), group 16 (150 to
+   152), P-256 (128).
+
+   x/crypto adds the alias `curve25519-sha256@libssh.org` by itself
+   (`ssh/common.go:598`).
+
+2. **TLS sets (O2), (O5), (O8).** Every TLS client strike builds for a
+   lane admits these sets, narrowed by the lane (D5). crypto/tls fixes
+   the order; the tiers decide membership and the strict profile, not
+   the choice. Serves DR1, DR2, DR4, DR5.
+
+   | Set | Tier 1 | Tier 2 | Tier 3 |
+   |---|---|---|---|
+   | TLS 1.2 suites | -- | `TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384`, `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384`, `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256`, `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256` | `TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256`, `TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256` |
+   | TLS 1.3 suites | -- | `TLS_AES_256_GCM_SHA384`, `TLS_AES_128_GCM_SHA256` | `TLS_CHACHA20_POLY1305_SHA256` |
+   | groups | `SecP384r1MLKEM1024`, `SecP256r1MLKEM768`, `X25519MLKEM768` | `secp384r1`, `secp521r1`, `secp256r1` | `x25519` |
+
+   One construction builds every such client config, the registry read
+   path included. Signature schemes are not declarable while crypto/tls
+   offers no setting for them.
+
+3. **Excluded algorithms (O5).** No enum admits:
+   - an algorithm that x/crypto or crypto/tls marks insecure,
+   - a SHA-1-based signature, MAC or key exchange,
+   - DSA,
+   - certificate and security-key (`sk-`) host key algorithms,
+   - DH group exchange, because x/crypto accepts moduli from 2048 bits
+     (`ssh/kex.go:601`) and TR-02102-4 asks for at least 3000,
+   - DH group 14,
+   - a TLS suite that uses CBC or lacks forward secrecy,
+   - pure ML-KEM without a classical part,
+   - an algorithm that no library strike uses implements; X448 is the
+     current case.
+
+   Serves DR1, DR8.
+
+4. **SSH host keys (O2).**
+   - `#HostKeyType` gains `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`,
+     `ssh-mldsa-87`, `ssh-mldsa-65`, `ssh-mldsa44-ed25519` and
+     `ssh-mldsa-44`.
+   - The host key algorithms offered to a peer are the list of D1 in its
+     order, narrowed by the lane and by the types of the peer's declared
+     keys. `ssh-rsa` maps to `rsa-sha2-512` and `rsa-sha2-256`; every
+     other type maps to its own name.
+   - The type is read from the parsed key.
+
+   Serves DR3, DR7.
+
+5. **Lane declaration (O2), (O10).** A lane may declare, once, which
+   algorithms it admits.
+
+   ```cue
+   algorithms?: {
+       ssh?: {
+           keyExchange?: [...]  // values of the key exchange enum
+           cipher?:      [...]
+           mac?:         [...]
+           hostKey?:     [...]
+       }
+       tls?: {
+           tls12CipherSuite?: [...]
+           tls13CipherSuite?: [...]
+           group?:            [...]
+       }
+   }
+   ```
+
+   The rules:
+   - Values are the enum values of D1 and D2, spelled as their IANA
+     registries spell them.
+   - A list that is absent admits the full list.
+   - A list that is present is not empty, carries no duplicate, and its
+     order has no meaning.
+   - The declaration applies to every SSH and TLS connection of the
+     lane. As a client: the upstreams of step peers, registries, keyless
+     endpoints, the deploy target, the DoT resolver and the container
+     engine. As a server: the SSH front and the TLS mediator toward the
+     container (D9).
+
+   Serves DR5, DR6, DR10.
+
+6. **Parse-time check (O10).** A lane in which an SSH peer has no
+   admitted host key algorithm for its declared keys is rejected when
+   the lane is parsed. Serves DR3.
+
+7. **TLS check (O15).** After each TLS handshake strike checks the
+   negotiated suite and group against the admitted sets and closes the
+   connection with an error when either falls outside them. Serves DR5.
+
+8. **One home for the order (O13).** Each enum is defined once in the
+   contract, together with an ordered list of its values in the order of
+   D1 or D2. genenums emits that list to Go, and the policy reads it from
+   there. The tables above are the state this record decides. Changing a
+   list is an amendment of this record. Serves DR6, DR11.
+
+9. **Server sides (O17), (O19).**
+   - The SSH front admits the lane's key exchange, cipher and MAC lists.
+   - It holds one host key per admitted host key type that strike can
+     generate, and the container's `ssh_known_hosts` lists all of them.
+     An RSA host key has 3072 bits.
+   - The TLS mediator admits the lane's groups and checks each handshake
+     as D7 states.
+   - The mediator's CA and its leaf certificates use ECDSA P-384.
+
+   Serves DR2, DR3, DR12.
+
+## Assumptions
+
+- A1 x/crypto v0.61.0 and crypto/tls of Go 1.27.5 implement the listed
+  algorithms correctly. strike does not verify those implementations.
+- A2 The GODEBUG settings `tlsmlkem`, `tlssecpmlkem` and
+  `tlsdemote256ecc` do not change an explicitly configured
+  `CurvePreferences` set. Not measured; measured when D2 is implemented.
+- A3 The git hosts and registries lanes use offer at least one host key
+  type, key exchange and suite of the default policy. Not measured for
+  self-hosted servers.
+- A4 The ML-DSA names follow drafts and may change before an RFC.
+  Whether any common SSH server offers an ML-DSA host key is not known;
+  until one does, tier 1 of the host key list stays unused.
+
+## Consequences
+
+- The contract gains the enums with their ordered lists and the lane
+  field of D5. `#HostKeyType` widens. genenums emits ordered lists.
+- The SSH upstream client sets its key exchange, cipher, MAC and host
+  key lists explicitly. A lane that declares only an Ed25519 key no
+  longer fails when its server also holds an ECDSA key.
+- TLS 1.2 gains the two ChaCha20 suites in the default policy. The
+  registry read path and the container engine client take the shared
+  construction.
+- The SSH front generates several host keys at start, an RSA key among
+  them when the lane admits RSA; the mediator's keys move to P-384.
+- Negative:
+  - A server that offers only SHA-1 key exchange, SHA-1 signatures, DH
+    group exchange or group 14 becomes unreachable.
+  - A strict lane cannot reach a peer that offers no BSI-recommended
+    algorithm, by design.
+  - TLS signature schemes stay undeclared.
+  - SSH has quantum-safe key exchange only through the X25519 hybrid
+    until x/crypto implements the hybrids BSI announces.
+  - ML-DSA stays unused until servers offer it.
+  - genenums grows, and the contract changes with every list update.
+- The negotiated SSH algorithms are recorded per connection, as the
+  ADR-038 amendment of 2026-12-20 states. TLS keeps its record in
+  `transport.ConnectionIdentity`.
+
+## Confirmation
+
+The claims this record makes. The ids are assigned here; the entries
+land with this record in the target state, and the implementing work
+moves them to the actual state.
+
+- C-006 Every SSH connection of a lane, strike as client or as server,
+  offers exactly the admitted values of each list, in the order of the
+  contract.
+- C-007 Every TLS connection of a lane, strike as client or as server,
+  completes only with a negotiated suite and group in the admitted sets.
+- C-008 No enum of the policy admits an algorithm that x/crypto or
+  crypto/tls marks insecure, a SHA-1-based signature, MAC or key
+  exchange, DSA, or a TLS suite with CBC or without forward secrecy.
+- C-009 A lane in which an SSH peer has no admitted host key algorithm
+  for its declared keys is rejected when the lane is parsed.
+- C-010 Without a lane declaration, every list puts tier 1 before tier 2
+  before tier 3.
+
+## Revisit when
+
+- x/crypto implements `mlkem768nistp256-sha256` or
+  `mlkem1024nistp384-sha384`.
+- crypto/tls gains a setting for signature schemes or for TLS 1.3
+  suites.
+- A revision of TR-02102 changes the listed algorithms or its advice on
+  curve size, or ECCG ACM agrees a stream cipher.
+- ML-DSA for SSH becomes an RFC or its names change, or a library strike
+  uses implements X448.
+- A peer a lane needs is unreachable under the default policy.
+
+## Principles
+
+- Restricted by default, relaxed only with reason -- every deviation
+  from the BSI base is listed with its source.
+- Peers are declared -- what a lane admits on the wire is part of the
+  declaration.
+- Enforcement is structural, not discretionary -- the parse-time check
+  and the check after a TLS handshake refuse, not warn.
+- Meaning is single-sourced -- membership and order live in one place in
+  the contract.
+- CUE first -- the enums, their order and the lane field are contract.
+- Code is liability -- strike implements no algorithm and no extension.
+
+## Sources consulted at authoring (2026-12-21)
+
+- BSI TR-02102-4, version 2026-01 (PDF supplied by the operator).
+- BSI TR-02102 page, December 2026:
+  https://www.bsi.bund.de/DE/Themen/Unternehmen-und-Organisationen/Standards-und-Zertifizierung/Technische-Richtlinien/TR-nach-Thema-sortiert/tr02102/tr02102_node.html
+- BSI IFG decision on Curve25519, 2019: https://fragdenstaat.de/dokumente/3194/
+- BSI reply on ChaCha20, 2023:
+  https://fragdenstaat.de/en/request/nicht-empfehlung-von-cipher-suite-tls-chacha20-poly1305-sha256-fuer-tls1-3-in-tr-02102-2/
+- BSI TR-03116-4, 2025:
+  https://www.bsi.bund.de/SharedDocs/Downloads/DE/BSI/Publikationen/TechnischeRichtlinien/TR03116/BSI-TR-03116-4.pdf
+- ECCG Agreed Cryptographic Mechanisms v3.0, December 2026:
+  https://certification.enisa.europa.eu/document/download/66de2afa-4863-4115-8253-855a557b6967_en?filename=202612-eccg-acm-3.0.pdf
+- ANSSI TLS guide v1.2:
+  https://messervices.cyber.gouv.fr/documents-guides/anssi-guide-recommandations_de_securite_relatives_a_tls-v1.2.pdf
+- BSI notice on AI models and cryptography, 15 December 2026:
+  https://www.bsi.bund.de/DE/Service-Navi/Presse/Alle-Meldungen-News/Meldungen/2026/KI-Modelle_Kryptografie_261215.html
+- NIST SP 800-57 Part 1 Rev. 5 (Table 2); NIST SP 800-56A Rev. 3
+  (Appendix D, Table 25): https://nvlpubs.nist.gov/nistpubs/SpecialPublications/nist.sp.800-56Ar3.pdf
+- RFC 3526 section 8; RFC 7919 Appendix A.3; RFC 9142 Table 4:
+  https://www.rfc-editor.org/rfc/rfc9142.html
+- OpenSSH 10.0 release notes: https://www.openssh.org/txt/release-10.0
+- RFC 4253 section 7.1; RFC 10042: https://www.rfc-editor.org/rfc/rfc10042.txt
+- draft-bider-ssh-server-algs-00:
+  https://datatracker.ietf.org/doc/draft-bider-ssh-server-algs/
+- draft-sfluhrer-ssh-mldsa-08, draft-ietf-sshm-composite-sigs-01 (as cited
+  in x/crypto `ssh/doc.go`).
+- golang.org/x/crypto v0.61.0 (`f33c338f61b1`): `ssh/common.go`,
+  `ssh/keys.go`, `ssh/kex.go`, `ssh/client.go`, `ssh/mldsa.go`.
+- Go 1.27.5 (`f5502b7`): `crypto/tls/common.go`, `defaults.go`,
+  `cipher_suites.go`.
