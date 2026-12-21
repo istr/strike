@@ -24,19 +24,28 @@ import (
 	"github.com/istr/strike/internal/transport"
 )
 
-// testUpstreamSSH is a minimal SSH server that accepts one session, echoes a
-// known payload to stdout, writes a marker to stderr, and exits with a chosen
-// status. It uses a fixed host key and accepts a single client public key.
+// testUpstreamSSH is a minimal SSH server. It accepts one session per
+// connection, hands the channel and the command of its exec request to run,
+// and closes the channel when run returns. It uses a fixed host key and
+// accepts a single client public key.
 type testUpstreamSSH struct {
 	listener  net.Listener
 	hostKey   ssh.Signer
 	clientPub ssh.PublicKey
-	payload   string
-	stderr    string
-	exitCode  uint32
+	run       func(channel ssh.Channel, cmd string)
 }
 
+// newTestUpstreamSSH starts a server that answers every command with payload
+// on stdout, stderrMarker on stderr and the exit status exitCode, and does not
+// read its stdin.
 func newTestUpstreamSSH(t *testing.T, clientPub ssh.PublicKey, payload, stderrMarker string, exitCode uint32) *testUpstreamSSH {
+	t.Helper()
+	return startTestUpstreamSSH(t, clientPub, func(channel ssh.Channel, _ string) {
+		echoAndExit(channel, payload, stderrMarker, exitCode)
+	})
+}
+
+func startTestUpstreamSSH(t *testing.T, clientPub ssh.PublicKey, run func(channel ssh.Channel, cmd string)) *testUpstreamSSH {
 	t.Helper()
 	_, priv, genErr := ed25519.GenerateKey(rand.Reader)
 	if genErr != nil {
@@ -55,9 +64,7 @@ func newTestUpstreamSSH(t *testing.T, clientPub ssh.PublicKey, payload, stderrMa
 		listener:  l,
 		hostKey:   signer,
 		clientPub: clientPub,
-		payload:   payload,
-		stderr:    stderrMarker,
-		exitCode:  exitCode,
+		run:       run,
 	}
 	go s.serve()
 	return s
@@ -127,24 +134,29 @@ func (s *testUpstreamSSH) handleSession(channel ssh.Channel, requests <-chan *ss
 			testReply(req, false)
 			continue
 		}
+		var ex struct{ Command string }
+		if uErr := ssh.Unmarshal(req.Payload, &ex); uErr != nil {
+			testReply(req, false)
+			return
+		}
 		testReply(req, true)
-		s.echoAndExit(channel)
+		s.run(channel, ex.Command)
 		return
 	}
 }
 
-func (s *testUpstreamSSH) echoAndExit(channel ssh.Channel) {
-	if _, wErr := io.WriteString(channel, s.payload); wErr != nil {
+func echoAndExit(channel ssh.Channel, payload, stderrMarker string, exitCode uint32) {
+	if _, wErr := io.WriteString(channel, payload); wErr != nil {
 		log.Printf("test upstream write stdout: %v", wErr)
 	}
-	if _, wErr := io.WriteString(channel.Stderr(), s.stderr); wErr != nil {
+	if _, wErr := io.WriteString(channel.Stderr(), stderrMarker); wErr != nil {
 		log.Printf("test upstream write stderr: %v", wErr)
 	}
 	if cwErr := channel.CloseWrite(); cwErr != nil {
 		log.Printf("test upstream close write: %v", cwErr)
 	}
 	exitPayload := make([]byte, 4)
-	binary.BigEndian.PutUint32(exitPayload, s.exitCode)
+	binary.BigEndian.PutUint32(exitPayload, exitCode)
 	if _, srErr := channel.SendRequest("exit-status", false, exitPayload); srErr != nil {
 		log.Printf("test upstream send exit: %v", srErr)
 	}

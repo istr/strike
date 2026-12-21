@@ -166,9 +166,6 @@ func DialResolved(ctx context.Context, dst netip.AddrPort, serverName primitive.
 // resume. The resolver passes its dialer-owned cache, which is what satisfies
 // RFC 8310 section 9's resumption-without-server-side-state requirement.
 func dialVerified(ctx context.Context, dst netip.AddrPort, serverName primitive.Host, trust endpoint.Certificate, sessions tls.ClientSessionCache) (*VerifiedConn, error) {
-	if !dst.IsValid() || dst.Port() == 0 {
-		return nil, errors.New("transport: dial requires a resolved address and port")
-	}
 	if serverName == "" {
 		return nil, errors.New("transport: dial requires a verification name")
 	}
@@ -179,7 +176,7 @@ func dialVerified(ctx context.Context, dst netip.AddrPort, serverName primitive.
 	config.ServerName = serverName.String()
 	config.ClientSessionCache = sessions
 
-	raw, err := dialTCP(ctx, dst)
+	raw, err := DialTCP(ctx, dst)
 	if err != nil {
 		return nil, err
 	}
@@ -267,14 +264,18 @@ func DialUnixSocket(ctx context.Context, path string) (*net.UnixConn, error) {
 	return uc, nil
 }
 
-// dialTCP opens a TCP connection to dst, a resolved IP address and
-// port. A name cannot be passed: callers resolve through the
-// capsule's DoT resolver first, so no DNS-based routing happens
-// outside the resolver allowlist. The parameter type is what
-// enforces that, so there is no hostname case to reject here.
-// DialResolved is the only caller and rejects an invalid address or a
-// zero port before calling, so dst is already known good here.
-func dialTCP(ctx context.Context, dst netip.AddrPort) (net.Conn, error) {
+// DialTCP opens a TCP connection to dst, a resolved IP address and
+// port. A name cannot be passed: callers resolve through the lane's
+// DoT resolver first, so no DNS-based routing happens outside it. The
+// parameter type is what enforces that, so there is no hostname case
+// to reject here; an address that is not set and a zero port are.
+//
+// The connection carries no peer verification. DialResolved adds TLS
+// to it; the capsule adds SSH, whose host key it pins.
+func DialTCP(ctx context.Context, dst netip.AddrPort) (net.Conn, error) {
+	if !dst.IsValid() || dst.Port() == 0 {
+		return nil, errors.New("transport: dial requires a resolved address and port")
+	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", dst.String())
 	if err != nil {

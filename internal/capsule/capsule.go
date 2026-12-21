@@ -460,137 +460,194 @@ func (c *NetworkCapsule) peerIndexForToken(token string) (int, bool) {
 	return -1, false
 }
 
+// exitStatusFailed is the exit status the container gets when the command on
+// the peer reports none: the bridge did not come up, or it ended before the
+// command did.
+const exitStatusFailed uint32 = 255
+
 // BridgePeer dials the real SSH peer this token was issued for and splices the
 // container-facing channel to it, running the command cmd (already
 // allowlisted by the front) on the upstream. The capsule holds the peer host-
 // key pins and drives the host ssh-agent for client auth; the front never
-// reaches the peer (ADR-038 D5, left-to-right dialing). Returns the upstream
-// exit status; the caller relays it on the channel. The splice shape and
-// close/exit ordering are the verified bridge (ADR-038 spike): three io.Copy
-// goroutines (stdin, stdout+CloseWrite, stderr), wait for the upstream, then
-// the caller sends exit-status before closing the channel.
-func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, token, cmd string) (uint32, error) {
+// reaches the peer (ADR-038 D5, left-to-right dialing).
+//
+// BridgePeer ends the session of the container on every path: the end of the
+// output, the exit status, the close of the channel. Only then does it join
+// its copy of the container's stdin, which ends when the container answers
+// the close or when its connection ends, so a caller that ends a bridge early
+// closes that connection before it waits for BridgePeer. ctx bounds the
+// upstream from the dial to the running command (ADR-052 D2).
+func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, token, cmd string) error {
+	status := exitStatusFailed
+	var stdinPump sync.WaitGroup
+	defer stdinPump.Wait()
+	defer func() { finishChannel(channel, status) }()
+
 	k, ok := c.peerIndexForToken(token)
 	if !ok {
-		return 255, fmt.Errorf("capsule: unknown token")
+		return errors.New("capsule: unknown token")
 	}
+	upstream, err := c.dialPeer(ctx, k)
+	if err != nil {
+		return err
+	}
+	defer closer.Warn(upstream, "capsule upstream conn")
 	fwd := c.sshForwards[k]
+	fwd.trackClient(upstream)
+	defer fwd.untrackClient(upstream)
+	stop := context.AfterFunc(ctx, func() {
+		closer.Warn(upstream, "capsule upstream conn (cancelled)")
+	})
+	defer stop()
 
-	rec := SSHConnectionRecord{Time: clock.Wall(), Host: fwd.host, Port: fwd.port}
-	addrs, lErr := fwd.dialer.LookupHost(ctx, fwd.host)
-	if lErr != nil || len(addrs) == 0 {
+	status, err = spliceSSH(channel, upstream, cmd, &stdinPump)
+	return err
+}
+
+// dialPeer connects to the SSH peer with index k and records the attempt,
+// allowed or failed.
+func (c *NetworkCapsule) dialPeer(ctx context.Context, k int) (*ssh.Client, error) {
+	fwd := c.sshForwards[k]
+	rec := SSHConnectionRecord{
+		Time:     clock.Wall(),
+		Host:     fwd.host,
+		Port:     fwd.port,
+		Decision: mediator.DecisionAllowed,
+	}
+	upstream, err := c.connectPeer(ctx, k, &rec)
+	if err != nil {
 		rec.Decision = mediator.DecisionError
-		if lErr != nil {
-			rec.Err = lErr.Error()
-		} else {
-			rec.Err = "no addresses resolved"
-		}
-		fwd.record(rec)
-		return 255, fmt.Errorf("capsule: resolve %q: %w", fwd.host, lErr)
+		rec.Err = err.Error()
+	}
+	fwd.record(rec)
+	return upstream, err
+}
+
+// connectPeer resolves the SSH peer with index k, dials it, and completes the
+// SSH handshake against its pinned host keys with the identities of the host
+// ssh-agent. It fills rec with what it observes. The agent is needed for the
+// handshake alone and is released on return.
+func (c *NetworkCapsule) connectPeer(ctx context.Context, k int, rec *SSHConnectionRecord) (*ssh.Client, error) {
+	fwd := c.sshForwards[k]
+	addrs, err := fwd.dialer.LookupHost(ctx, fwd.host)
+	if err != nil {
+		return nil, fmt.Errorf("capsule: resolve %q: %w", fwd.host, err)
+	}
+	if len(addrs) == 0 {
+		return nil, fmt.Errorf("capsule: resolve %q: no addresses", fwd.host)
 	}
 	rec.Resolved = addrs
 	dst := netip.AddrPortFrom(addrs[0], fwd.port)
 	rec.Dialed = dst.Addr()
 
-	agentConn, aErr := transport.DialUnixSocket(ctx, c.agentSock)
-	if aErr != nil {
-		rec.Decision = mediator.DecisionError
-		rec.Err = aErr.Error()
-		fwd.record(rec)
-		return 255, fmt.Errorf("capsule: agent dial: %w", aErr)
+	agentConn, err := transport.DialUnixSocket(ctx, c.agentSock)
+	if err != nil {
+		return nil, fmt.Errorf("capsule: agent dial: %w", err)
 	}
 	defer closer.Warn(agentConn, "capsule agent conn")
-	agentClient := agent.NewClient(agentConn)
+	conn, err := transport.DialTCP(ctx, dst)
+	if err != nil {
+		return nil, fmt.Errorf("capsule: upstream dial: %w", err)
+	}
+	// The handshake waits for the peer and, for a signature, for the agent.
+	// Neither wait takes a context, so the end of ctx closes both connections.
+	stop := context.AfterFunc(ctx, func() {
+		closer.Warn(conn, "capsule upstream conn (cancelled)")
+		closer.Warn(agentConn, "capsule agent conn (cancelled)")
+	})
+	defer stop()
 
 	var hostKey ssh.PublicKey
-	clientCfg := &ssh.ClientConfig{
+	sshConn, chans, reqs, err := ssh.NewClientConn(conn, dst.String(), &ssh.ClientConfig{
 		User:            "git",
-		Auth:            []ssh.AuthMethod{ssh.PublicKeysCallback(agentClient.Signers)},
+		Auth:            []ssh.AuthMethod{ssh.PublicKeysCallback(agent.NewClient(agentConn).Signers)},
 		HostKeyCallback: pinnedHostKey(c.sshPins[k], &hostKey),
+	})
+	if err != nil {
+		// NewClientConn has closed conn.
+		return nil, fmt.Errorf("capsule: upstream handshake: %w", err)
 	}
-	upstream, dErr := ssh.Dial("tcp", dst.String(), clientCfg)
-	if dErr != nil {
-		rec.Decision = mediator.DecisionError
-		rec.Err = dErr.Error()
-		fwd.record(rec)
-		return 255, fmt.Errorf("capsule: upstream dial: %w", dErr)
-	}
-	defer closer.Warn(upstream, "capsule upstream conn")
-	fwd.trackClient(upstream)
-	defer fwd.untrackClient(upstream)
 
 	sum := sha256.Sum256(hostKey.Marshal())
 	rec.HostKeyFingerprint = primitive.DigestFromHex(hex.EncodeToString(sum[:]))
 	// hostKey matched a pinned key, and every pinned key carries a declared
 	// endpoint.HostKeyType, so its type is one of them.
 	rec.HostKeyType = endpoint.HostKeyType(hostKey.Type())
-	rec.Decision = mediator.DecisionAllowed
-	fwd.record(rec)
-
-	return spliceSSH(channel, upstream, cmd)
+	return ssh.NewClient(sshConn, chans, reqs), nil
 }
 
-// spliceSSH runs cmd on the upstream connection and splices the channel to it.
-// Verified close/exit ordering (ADR-038 spike): three goroutines (stdin,
-// stdout, stderr); channel.CloseWrite after both stdout and stderr drain (they
-// share the channel, so half-close waits for both); upstream exit status
-// returned after all pumps finish.
-func spliceSSH(channel ssh.Channel, upstream *ssh.Client, cmd string) (uint32, error) {
+// spliceSSH runs cmd on the upstream connection, splices the channel to it,
+// and returns the exit status of the command once the command has ended and
+// its stdout and stderr are copied. The copy of the container's stdin runs in
+// stdinPump, which the caller joins: it ends with the container's side of the
+// channel, not with the command. When it ends, the stdin of the command is
+// closed, so a command that reads its input to the end sees the end.
+func spliceSSH(channel ssh.Channel, upstream *ssh.Client, cmd string, stdinPump *sync.WaitGroup) (uint32, error) {
 	session, sErr := upstream.NewSession()
 	if sErr != nil {
-		return 255, fmt.Errorf("capsule: upstream session: %w", sErr)
+		return exitStatusFailed, fmt.Errorf("capsule: upstream session: %w", sErr)
 	}
 	defer closer.Warn(session, "capsule upstream session")
 
 	stdin, inErr := session.StdinPipe()
 	if inErr != nil {
-		return 255, fmt.Errorf("capsule: stdin pipe: %w", inErr)
+		return exitStatusFailed, fmt.Errorf("capsule: stdin pipe: %w", inErr)
 	}
 	stdout, outErr := session.StdoutPipe()
 	if outErr != nil {
-		return 255, fmt.Errorf("capsule: stdout pipe: %w", outErr)
+		return exitStatusFailed, fmt.Errorf("capsule: stdout pipe: %w", outErr)
 	}
 	stderr, errErr := session.StderrPipe()
 	if errErr != nil {
-		return 255, fmt.Errorf("capsule: stderr pipe: %w", errErr)
+		return exitStatusFailed, fmt.Errorf("capsule: stderr pipe: %w", errErr)
 	}
 	if startErr := session.Start(cmd); startErr != nil {
-		return 255, fmt.Errorf("capsule: upstream exec: %w", startErr)
+		return exitStatusFailed, fmt.Errorf("capsule: upstream exec: %w", startErr)
 	}
 
-	var wg sync.WaitGroup
-	wg.Add(3)
-	go func() {
-		defer wg.Done()
+	stdinPump.Go(func() {
 		copier.Forward(stdin, channel, "capsule stdin")
-	}()
-	// stdout and stderr both write to the container channel, so we must
-	// NOT call channel.CloseWrite until both finish. Use io.Copy (not
-	// copier.Forward, which auto-half-closes) and CloseWrite after join.
-	go func() {
-		defer wg.Done()
+		// The pipe has no CloseWrite for Forward to call: its Close is the
+		// half-close of the upstream channel.
+		closer.Warn(stdin, "capsule upstream stdin")
+	})
+	// stdout and stderr both write to the container channel, so its write
+	// side is closed only after both have finished: io.Copy here, not
+	// copier.Forward, which half-closes on its own.
+	var output sync.WaitGroup
+	output.Go(func() {
 		if _, cpErr := io.Copy(channel, stdout); cpErr != nil && !closer.IsExpectedClose(cpErr) {
 			log.Printf("WARN   capsule stdout: copy: %v", cpErr)
 		}
-	}()
-	go func() {
-		defer wg.Done()
+	})
+	output.Go(func() {
 		if _, cpErr := io.Copy(channel.Stderr(), stderr); cpErr != nil && !closer.IsExpectedClose(cpErr) {
 			log.Printf("WARN   capsule stderr: copy: %v", cpErr)
 		}
-	}()
+	})
 
 	status := sshExitStatus(session.Wait())
-	wg.Wait()
-	if cwErr := channel.CloseWrite(); cwErr != nil && !closer.IsExpectedClose(cwErr) {
-		log.Printf("WARN   capsule channel: half-close: %v", cwErr)
-	}
+	output.Wait()
 	return status, nil
+}
+
+// finishChannel ends the session of the container: the end of the output, the
+// exit status, the close of the channel, in this order. On a connection that
+// is already gone each step is a silent no-op.
+func finishChannel(channel ssh.Channel, status uint32) {
+	if err := channel.CloseWrite(); err != nil && !closer.IsExpectedClose(err) {
+		log.Printf("WARN   capsule channel: half-close: %v", err)
+	}
+	payload := ssh.Marshal(struct{ Status uint32 }{status})
+	if _, err := channel.SendRequest("exit-status", false, payload); err != nil && !closer.IsExpectedClose(err) {
+		log.Printf("WARN   capsule channel: exit status: %v", err)
+	}
+	closer.Warn(channel, "capsule channel")
 }
 
 // sshExitStatus extracts the exit status from an ssh.Session.Wait error. A nil
 // error is exit 0; an ExitError yields its status clamped to [0,255]; anything
-// else is 255.
+// else is exitStatusFailed.
 func sshExitStatus(err error) uint32 {
 	if err == nil {
 		return 0
@@ -602,5 +659,5 @@ func sshExitStatus(err error) uint32 {
 			return uint32(code)
 		}
 	}
-	return 255
+	return exitStatusFailed
 }

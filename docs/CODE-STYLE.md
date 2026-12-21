@@ -658,13 +658,15 @@ fixture remains inline.
 
 ## Control-plane egress dials go through `internal/transport` `controlplane-egress-dials`
 
-**Rule.** Every outbound `net.Dial*` or `net.Dialer` call in non-test code
-goes through a validated helper in `internal/transport`: `DialResolved` for
-TLS to a resolved address, `Dialer.DialPeer` when the caller holds a name and
-the lane's declared resolver must resolve it, `DialUnixSocket` for
-Unix-domain sockets. Raw `net.Dial`,
-`net.DialUnix`, `net.DialTCP`, `net.DialTimeout`, and `net.Dialer`
-construction are forbidden by `forbidigo` outside the chokepoint.
+**Rule.** Every outbound `net.Dial*`, `net.Dialer` or `ssh.Dial` call in
+non-test code goes through a validated helper in `internal/transport`:
+`DialResolved` for TLS to a resolved address, `Dialer.DialPeer` when the
+caller holds a name and the lane's declared resolver must resolve it,
+`DialTCP` for the SSH connection whose host key the capsule pins,
+`DialUnixSocket` for Unix-domain sockets. Raw `net.Dial`,
+`net.DialUnix`, `net.DialTCP`, `net.DialTimeout`, `net.Dialer`
+construction and `ssh.Dial` are forbidden by `forbidigo` outside the
+chokepoint.
 
 **Bad.**
 
@@ -703,7 +705,7 @@ file (`internal/transport/dial.go`) is exempted via `exclusions.rules`.
 ```
 grep -rn -E 'net\.(Dial|DialUnix|DialTCP|DialIP|DialTimeout)\(' \
   --include='*.go' | grep -v _test.go
-grep -rn 'net\.Dialer' --include='*.go' | grep -v _test.go
+grep -rn -E 'net\.Dialer|ssh\.Dial\(' --include='*.go' | grep -v _test.go
 ```
 
 Any match outside `internal/transport/dial.go` and the files listed in

@@ -16,7 +16,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/binary"
 	"fmt"
 	"log"
 	"net"
@@ -227,11 +226,10 @@ func (f *Front) handleExec(ctx context.Context, req *ssh.Request, channel ssh.Ch
 		return
 	}
 	replyReq(req, true)
-	status, bErr := caps.BridgePeer(ctx, channel, token, ex.Command)
-	if bErr != nil {
+	// BridgePeer ends the session of the container on every path.
+	if bErr := caps.BridgePeer(ctx, channel, token, ex.Command); bErr != nil {
 		log.Printf("WARN   front: bridge peer: %v", bErr)
 	}
-	sendExitStatus(channel, status)
 }
 
 // replyReq sends a reply if the request wants one. Errors are logged.
@@ -248,15 +246,4 @@ func replyReq(req *ssh.Request, ok bool) {
 func allowedSSHCommand(cmd string) bool {
 	return strings.HasPrefix(cmd, "git-upload-pack ") ||
 		strings.HasPrefix(cmd, "git-receive-pack ")
-}
-
-// sendExitStatus relays the upstream exit status on the container-facing
-// channel (verified ADR-038 spike: uint32 big-endian, WantReply false, sent
-// after data is flushed and CloseWrite'd, before the deferred Close).
-func sendExitStatus(channel ssh.Channel, status uint32) {
-	payload := make([]byte, 4)
-	binary.BigEndian.PutUint32(payload, status)
-	if _, err := channel.SendRequest("exit-status", false, payload); err != nil {
-		log.Printf("WARN   front: send exit-status: %v", err)
-	}
 }

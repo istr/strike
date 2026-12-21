@@ -107,11 +107,14 @@ linters:
         # Zero subprocess execution. Belt-and-suspenders with depguard.
         - pattern: 'exec\.(Command|LookPath)'
           msg: "use container.Engine API -- no subprocess execution (AGENTS.md invariant 1)"
-        # Egress dials go through transport.DialVerified or transport.DialUnixSocket.
+        # Egress dials go through the helpers of internal/transport. ssh.Dial
+        # dials on its own, with no context.
         - pattern: 'net\.Dial(Unix|TCP|IP|Timeout)?$'
-          msg: "use transport.DialVerified or transport.DialUnixSocket (CODE-STYLE.md#controlplane-egress-dials)"
+          msg: "use a dial helper of internal/transport (CODE-STYLE.md#controlplane-egress-dials)"
         - pattern: 'net\.Dialer'
-          msg: "use transport.DialVerified or transport.DialUnixSocket (CODE-STYLE.md#controlplane-egress-dials)"
+          msg: "use a dial helper of internal/transport (CODE-STYLE.md#controlplane-egress-dials)"
+        - pattern: 'ssh\.Dial$'
+          msg: "use a dial helper of internal/transport (CODE-STYLE.md#controlplane-egress-dials)"
         # Build payload never transits the controller filesystem: OCI layouts
         # and step content are assembled and read in memory (ADR-035).
         - pattern: 'os\.(MkdirTemp|CreateTemp|TempDir|WriteFile|OpenFile|MkdirAll|Mkdir|Create)\b'
@@ -177,7 +180,7 @@ linters:
       - path: _test\.go
         linters:
           - forbidigo
-        text: "net\\.Dial|net\\.Dialer"
+        text: "net\\.Dial|net\\.Dialer|ssh\\.Dial"
       # Test files and test scaffolding legitimately write to a t.TempDir()
       # root; the host-payload rule governs production code.
       - path: _test\.go
