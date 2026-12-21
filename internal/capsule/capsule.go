@@ -466,8 +466,8 @@ func (c *NetworkCapsule) peerIndexForToken(token string) (int, bool) {
 const exitStatusFailed uint32 = 255
 
 // BridgePeer dials the real SSH peer this token was issued for and splices the
-// container-facing channel to it, running the command cmd (already
-// allowlisted by the front) on the upstream. The capsule holds the peer host-
+// container-facing channel to it, running the command it renders from cmd,
+// which the front has parsed, on the upstream. The capsule holds the peer host-
 // key pins and drives the host ssh-agent for client auth; the front never
 // reaches the peer (ADR-038 D5, left-to-right dialing).
 //
@@ -477,7 +477,7 @@ const exitStatusFailed uint32 = 255
 // the close or when its connection ends, so a caller that ends a bridge early
 // closes that connection before it waits for BridgePeer. ctx bounds the
 // upstream from the dial to the running command (ADR-052 D2).
-func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, token, cmd string) error {
+func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, token string, cmd GitCommand) error {
 	status := exitStatusFailed
 	var stdinPump sync.WaitGroup
 	defer stdinPump.Wait()
@@ -487,7 +487,7 @@ func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, to
 	if !ok {
 		return errors.New("capsule: unknown token")
 	}
-	upstream, err := c.dialPeer(ctx, k)
+	upstream, err := c.dialPeer(ctx, k, cmd)
 	if err != nil {
 		return err
 	}
@@ -500,13 +500,13 @@ func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, to
 	})
 	defer stop()
 
-	status, err = spliceSSH(channel, upstream, cmd, &stdinPump)
+	status, err = spliceSSH(channel, upstream, cmd.String(), &stdinPump)
 	return err
 }
 
 // dialPeer connects to the SSH peer with index k and records the attempt,
-// allowed or failed.
-func (c *NetworkCapsule) dialPeer(ctx context.Context, k int) (*ssh.Client, error) {
+// allowed or failed. cmd is the command the connection is for.
+func (c *NetworkCapsule) dialPeer(ctx context.Context, k int, cmd GitCommand) (*ssh.Client, error) {
 	fwd := c.sshForwards[k]
 	rec := SSHConnectionRecord{
 		Time:     clock.Wall(),
@@ -514,7 +514,7 @@ func (c *NetworkCapsule) dialPeer(ctx context.Context, k int) (*ssh.Client, erro
 		Port:     fwd.port,
 		Decision: mediator.DecisionAllowed,
 	}
-	upstream, err := c.connectPeer(ctx, k, &rec)
+	upstream, err := c.connectPeer(ctx, k, cmd, &rec)
 	if err != nil {
 		rec.Decision = mediator.DecisionError
 		rec.Err = err.Error()
@@ -527,7 +527,15 @@ func (c *NetworkCapsule) dialPeer(ctx context.Context, k int) (*ssh.Client, erro
 // SSH handshake against its pinned host keys with the identities of the host
 // ssh-agent. It fills rec with what it observes. The agent is needed for the
 // handshake alone and is released on return.
-func (c *NetworkCapsule) connectPeer(ctx context.Context, k int, rec *SSHConnectionRecord) (*ssh.Client, error) {
+//
+// No packet is sent for a command that does not survive its own rendering:
+// what reaches the peer is what the grammar admits, whoever built cmd.
+func (c *NetworkCapsule) connectPeer(ctx context.Context, k int, cmd GitCommand, rec *SSHConnectionRecord) (*ssh.Client, error) {
+	if parsed, pErr := ParseGitCommand(cmd.String()); pErr != nil || parsed != cmd {
+		return nil, errors.New("capsule: the rendered git command does not parse to the command")
+	}
+	rec.Command = &cmd
+
 	fwd := c.sshForwards[k]
 	addrs, err := fwd.dialer.LookupHost(ctx, fwd.host)
 	if err != nil {
@@ -568,12 +576,34 @@ func (c *NetworkCapsule) connectPeer(ctx context.Context, k int, rec *SSHConnect
 		return nil, fmt.Errorf("capsule: upstream handshake: %w", err)
 	}
 
+	algorithms, err := negotiatedAlgorithms(sshConn)
+	if err != nil {
+		closer.Warn(sshConn, "capsule upstream conn")
+		return nil, err
+	}
+	rec.Algorithms = algorithms
 	sum := sha256.Sum256(hostKey.Marshal())
 	rec.HostKeyFingerprint = primitive.DigestFromHex(hex.EncodeToString(sum[:]))
 	// hostKey matched a pinned key, and every pinned key carries a declared
 	// endpoint.HostKeyType, so its type is one of them.
 	rec.HostKeyType = endpoint.HostKeyType(hostKey.Type())
 	return ssh.NewClient(sshConn, chans, reqs), nil
+}
+
+// negotiatedAlgorithms returns the algorithms conn, a client connection,
+// negotiated: what the client writes travels to the server.
+func negotiatedAlgorithms(conn ssh.Conn) (*SSHAlgorithms, error) {
+	meta, ok := conn.(ssh.AlgorithmsConnMetadata)
+	if !ok {
+		return nil, errors.New("capsule: upstream connection reports no algorithms")
+	}
+	a := meta.Algorithms()
+	return &SSHAlgorithms{
+		KeyExchange:    a.KeyExchange,
+		HostKey:        a.HostKey,
+		ClientToServer: SSHDirection{Cipher: a.Write.Cipher, MAC: a.Write.MAC},
+		ServerToClient: SSHDirection{Cipher: a.Read.Cipher, MAC: a.Read.MAC},
+	}, nil
 }
 
 // spliceSSH runs cmd on the upstream connection, splices the channel to it,

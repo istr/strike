@@ -33,16 +33,36 @@ type SSHTarget struct {
 	Port     uint16 // upstream SSH port; 0 means use defaultSSHPort
 }
 
-// SSHConnectionRecord captures one SSH forward attempt for attestation.
-// strike does not terminate or inspect SSH; on the allowed path the record
-// carries the validated upstream host-key identity (the key the server
-// presented that matched the declared known_hosts anchor, ADR-024), the
-// upstream IPs resolved for the peer and the one dialed. Identity fields are
-// set only on DecisionAllowed; a failed interaction aborts the run before
-// notarization.
+// SSHAlgorithms are the algorithms an SSH connection negotiated in its first
+// key exchange, by their names on the wire. A later key exchange is not
+// recorded.
+type SSHAlgorithms struct {
+	KeyExchange    string
+	HostKey        string // signature algorithm of the host key, e.g. "rsa-sha2-512" for a key of type "ssh-rsa"
+	ClientToServer SSHDirection
+	ServerToClient SSHDirection
+}
+
+// SSHDirection holds the algorithms of one direction of an SSH connection. An
+// AEAD cipher authenticates on its own and negotiates no MAC.
+type SSHDirection struct {
+	Cipher string
+	MAC    string `json:",omitempty"`
+}
+
+// SSHConnectionRecord captures one connection attempt to an SSH peer. The
+// front terminates the SSH of the container and the capsule opens its own
+// connection to the peer, so the record holds what the capsule observed as the
+// client (ADR-038 D7): the upstream IPs resolved for the peer and the one
+// dialed, the command it renders, and, on DecisionAllowed only, the validated
+// host key (the key the server presented that matched the declared known_hosts
+// anchor, ADR-024) and the negotiated algorithms. Command and Algorithms reach
+// the step record, not the attestation.
 type SSHConnectionRecord struct {
 	Time               clock.Time
 	Dialed             netip.Addr           // address the upstream dial connected to
+	Command            *GitCommand          `json:",omitempty"` // command rendered for the peer
+	Algorithms         *SSHAlgorithms       `json:",omitempty"` // set on DecisionAllowed
 	Host               string               // declared upstream host (no port)
 	HostKeyFingerprint primitive.Digest     // "sha256:<hex>" of the validated host key; set on DecisionAllowed
 	HostKeyType        endpoint.HostKeyType // type of the validated host key, e.g. "ssh-ed25519"; set on DecisionAllowed

@@ -129,10 +129,10 @@ func (f *Front) HostKeyPublic() ssh.PublicKey {
 }
 
 // serve accepts container-facing SSH connections, terminates each with the
-// synthetic host key and none auth, reads the STRIKE_PEER token and the
-// command, allowlists the command, looks up the capsule, and hands the
-// channel to capsule.BridgePeer (ADR-038 D5). The front never dials the peer;
-// the capsule does. The loop ends when Close closes the listener.
+// synthetic host key and none auth, reads the STRIKE_PEER token, looks up the
+// capsule, parses the command, and hands the channel to capsule.BridgePeer
+// (ADR-038 D5). The front never dials the peer; the capsule does. The loop
+// ends when Close closes the listener.
 func (f *Front) serve(ctx context.Context) {
 	cfg := &ssh.ServerConfig{NoClientAuth: true}
 	cfg.AddHostKey(f.hostKey)
@@ -214,20 +214,28 @@ func (f *Front) handleEnv(req *ssh.Request, token string) string {
 	return token
 }
 
+// handleExec admits an exec request that carries a registered token and one of
+// the two git commands (ADR-038 D1), and hands the parsed command to the
+// capsule the token belongs to. The bytes of the request go no further.
 func (f *Front) handleExec(ctx context.Context, req *ssh.Request, channel ssh.Channel, token string) {
-	var ex struct{ Command string }
-	if ssh.Unmarshal(req.Payload, &ex) != nil || !allowedSSHCommand(ex.Command) {
-		replyReq(req, false)
-		return
-	}
 	caps, ok := f.Lookup(token)
 	if !ok {
 		replyReq(req, false)
 		return
 	}
+	var ex struct{ Command string }
+	if ssh.Unmarshal(req.Payload, &ex) != nil {
+		replyReq(req, false)
+		return
+	}
+	cmd, pErr := capsule.ParseGitCommand(ex.Command)
+	if pErr != nil {
+		replyReq(req, false)
+		return
+	}
 	replyReq(req, true)
 	// BridgePeer ends the session of the container on every path.
-	if bErr := caps.BridgePeer(ctx, channel, token, ex.Command); bErr != nil {
+	if bErr := caps.BridgePeer(ctx, channel, token, cmd); bErr != nil {
 		log.Printf("WARN   front: bridge peer: %v", bErr)
 	}
 }
@@ -239,11 +247,4 @@ func replyReq(req *ssh.Request, ok bool) {
 			log.Printf("WARN   front: reply: %v", err)
 		}
 	}
-}
-
-// allowedSSHCommand permits only the two git transport commands (ADR-038 D1).
-// The command arrives as "git-upload-pack 'path'" or "git-receive-pack 'path'".
-func allowedSSHCommand(cmd string) bool {
-	return strings.HasPrefix(cmd, "git-upload-pack ") ||
-		strings.HasPrefix(cmd, "git-receive-pack ")
 }

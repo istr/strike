@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -311,5 +312,91 @@ func TestBridge_ContextEndsBridge(t *testing.T) {
 				t.Errorf("Decision = %q, want %q (%s)", recs[0].Decision, tt.want, recs[0].Err)
 			}
 		})
+	}
+}
+
+// TestBridge_RecordsCommandAndAlgorithms asserts that the peer receives the
+// rendered command and that the record carries it with the algorithms the
+// connection negotiated. The default ciphers are AEAD ciphers, which negotiate
+// no MAC, so none is in the serialized record.
+func TestBridge_RecordsCommandAndAlgorithms(t *testing.T) {
+	const command = "git-receive-pack 'group/a repo.git'"
+	peer := startUpstreamPeer(t, func(channel ssh.Channel, cmd string) {
+		echoAndExit(channel, cmd, "", 0)
+	})
+	bridge := startTestBridge(context.Background(), t, peer)
+
+	session, _, stdout := bridge.startCommand(t, command)
+	out, err := io.ReadAll(stdout)
+	if err != nil {
+		t.Fatalf("read stdout: %v", err)
+	}
+	if got := string(out); got != command {
+		t.Errorf("the peer received %q, want %q", got, command)
+	}
+	if got := waitExitStatus(t, session); got != 0 {
+		t.Errorf("exit status = %d, want 0", got)
+	}
+
+	recs := bridge.capsule.Records().SSH
+	if len(recs) != 1 {
+		t.Fatalf("SSH records = %d, want 1", len(recs))
+	}
+	rec := recs[0]
+	want := capsule.GitCommand{Name: capsule.GitCommandNameGitReceivePack, Path: "group/a repo.git"}
+	if rec.Command == nil || *rec.Command != want {
+		t.Errorf("Command = %+v, want %+v", rec.Command, want)
+	}
+	a := rec.Algorithms
+	if a == nil {
+		t.Fatal("Algorithms is nil")
+	}
+	if a.KeyExchange == "" || a.ClientToServer.Cipher == "" || a.ServerToClient.Cipher == "" {
+		t.Errorf("Algorithms = %+v, want a key exchange and a cipher in each direction", *a)
+	}
+	if a.HostKey != ssh.KeyAlgoED25519 {
+		t.Errorf("HostKey = %q, want %q", a.HostKey, ssh.KeyAlgoED25519)
+	}
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"MAC"`) {
+		t.Errorf("the record names a MAC for an AEAD cipher: %s", raw)
+	}
+}
+
+// TestBridge_OutsideGrammarRefused asserts that a request with a valid token
+// that is not exactly one git command with one quoted path is refused and
+// opens no connection to the peer.
+func TestBridge_OutsideGrammarRefused(t *testing.T) {
+	peer := startUpstreamPeer(t, func(channel ssh.Channel, _ string) {
+		echoAndExit(channel, "", "", 0)
+	})
+	bridge := startTestBridge(context.Background(), t, peer)
+
+	for _, cmd := range []string{
+		"git-upload-pack 'repo'; touch /tmp/pwned",
+		"git-upload-pack $(id)",
+		"git-upload-pack 'a'\nrm -rf ~",
+		"git-upload-pack --strict 'x'",
+		"git-upload-pack 'x' 'y'",
+		"git-upload-pack '-x'",
+		"git-upload-pack ''",
+		"git-upload-pack ",
+		"git-upload-pack\t'x'",
+		"git-upload-pack 'it'\\''s'",
+		"git-upload-archive 'x'",
+		"sh -c 'git-upload-pack x'",
+	} {
+		t.Run(cmd, func(t *testing.T) {
+			session := bridge.openSession(t)
+			if err := session.Start(cmd); err == nil {
+				t.Errorf("the front admitted %q", cmd)
+			}
+		})
+	}
+	if recs := bridge.capsule.Records().SSH; len(recs) != 0 {
+		t.Errorf("SSH records = %+v, want none", recs)
 	}
 }
