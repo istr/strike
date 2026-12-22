@@ -12,20 +12,20 @@
 # Tools stage: the static base and the Go toolchain; no C compiler, so cgo is
 # off.
 FROM cgr.dev/chainguard/static@sha256:61f512761cd07bf508307609981979bfa7888e3b767166a9f6f5e7f1e609b3e0 AS tools
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 /usr/lib/go /usr/lib/go
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e /usr/lib/go /usr/lib/go
 USER 0
 ENV PATH=/usr/lib/go/bin:/usr/bin GOPATH=/go
 RUN ["go", "install", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0"]
 RUN ["go", "install", "golang.org/x/vuln/cmd/govulncheck@v1.11.0"]
-RUN ["go", "install", "-ldflags=-s -w", "github.com/sigstore/cosign/v3/cmd/cosign@v3.1.6"]
+RUN ["go", "install", "-ldflags=-s -w", "github.com/sigstore/cosign/v3/cmd/cosign@v3.1.7"]
 
 # Unpack stage: the static base and busybox from the python image, only to
 # extract release tarballs (claude, podman-remote, vibe-acp).
 FROM cgr.dev/chainguard/static@sha256:61f512761cd07bf508307609981979bfa7888e3b767166a9f6f5e7f1e609b3e0 AS unpack
-COPY --from=cgr.dev/chainguard/python@sha256:f0f6deaebd6fb86b29d10098f343d97a87170f0e0c9b72e3b6cec9f6c205dd76 /usr/bin/busybox /usr/bin/busybox
-COPY --from=cgr.dev/chainguard/python@sha256:f0f6deaebd6fb86b29d10098f343d97a87170f0e0c9b72e3b6cec9f6c205dd76 /usr/lib/ld-linux-x86-64.so.2 /usr/lib/libc.so.6 /usr/lib/libm.so.6 /usr/lib/libcrypt.so.1 /usr/lib/
+COPY --from=cgr.dev/chainguard/python@sha256:561e113801529e65c7a52d2fc0fe5564f26aa886f91231886d8799066e6f63a7 /usr/bin/busybox /usr/bin/busybox
+COPY --from=cgr.dev/chainguard/python@sha256:561e113801529e65c7a52d2fc0fe5564f26aa886f91231886d8799066e6f63a7 /usr/lib/ld-linux-x86-64.so.2 /usr/lib/libc.so.6 /usr/lib/libm.so.6 /usr/lib/libcrypt.so.1 /usr/lib/
 USER 0
-ADD --checksum=sha256:99130257232466f5f88f078959bf61c7e337e3200c3cc1b7552f70802a17bd9a https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-2.1.346.tgz /tmp/claude-code.tgz
+ADD --checksum=sha256:b4dfb333d3555e8ca9bc0a3cb44303f124902b8014aaf63f61088f937606c0d2 https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-2.1.356.tgz /tmp/claude-code.tgz
 RUN ["/usr/bin/busybox", "tar", "-xzf", "/tmp/claude-code.tgz", "-C", "/tmp", "package/claude"]
 ADD --checksum=sha256:74982bdab99befa705bea477cb997b7203ac6b7d4bcc1b4dba7dcab6c359f5f7 https://github.com/containers/podman/releases/download/v5.4.2/podman-remote-static-linux_amd64.tar.gz /tmp/podman-remote.tgz
 RUN ["/usr/bin/busybox", "tar", "-xzf", "/tmp/podman-remote.tgz", "-C", "/tmp", "bin/podman-remote-static-linux_amd64"]
@@ -34,40 +34,40 @@ RUN ["/usr/bin/busybox", "tar", "-xzf", "/tmp/podman-remote.tgz", "-C", "/tmp", 
 # itself, so both halves must land in /usr/bin. The bundle's own vibe CLI
 # binary (_internal/vibe/_bin) and the wheels' dist-info bookkeeping (sboms,
 # licenses, RECORD and friends) are not used by the ACP server and stay out.
-ADD --checksum=sha256:be1c1306e1c50fcecec4ad8219d9446f62dc84be308b9c666a44552e66799a3b https://github.com/mistralai/mistral-vibe/releases/download/v3.2.2/vibe-acp-linux-x86_64-3.2.2.tar.gz /tmp/vibe-acp.tgz
+ADD --checksum=sha256:4a07c2ac9741ba27055e121c6d52bc4786944f114f3b75e4092f856d36b8283e https://github.com/mistralai/mistral-vibe/releases/download/v3.2.8/vibe-acp-linux-x86_64-3.2.8.tar.gz /tmp/vibe-acp.tgz
 RUN ["/usr/bin/busybox", "tar", "-xzf", "/tmp/vibe-acp.tgz", "-C", "/tmp", "--exclude=./_internal/vibe/_bin", "--exclude=./_internal/*.dist-info/sboms", "--exclude=./_internal/*.dist-info/licenses", "--exclude=./_internal/*.dist-info/RECORD", "--exclude=./_internal/*.dist-info/INSTALLER", "--exclude=./_internal/*.dist-info/REQUESTED", "--exclude=./_internal/*.dist-info/direct_url.json", "--exclude=./_internal/*.dist-info/uv_cache.json", "--exclude=./_internal/*.dist-info/uv_build.json", "./vibe-acp", "./_internal"]
 
 # Final stage.
 FROM cgr.dev/chainguard/static@sha256:61f512761cd07bf508307609981979bfa7888e3b767166a9f6f5e7f1e609b3e0
 # git, the git-remote-https closure and the gpg closure from the git image,
 # without the C library.
-COPY --from=cgr.dev/chainguard/git@sha256:98750b70d471bf502d527d398dc4c322f896842108a94ad1f52401f7f3624991 /usr/lib/libpcre2-8.so.0 /usr/lib/libcurl.so.4 /usr/lib/libnghttp3.so.9 /usr/lib/libngtcp2_crypto_ossl.so.0 /usr/lib/libngtcp2.so.16 /usr/lib/libnghttp2.so.14 /usr/lib/libidn2.so.0 /usr/lib/libldap.so.2 /usr/lib/liblber.so.2 /usr/lib/libpsl.so.5 /usr/lib/libgssapi_krb5.so.2 /usr/lib/libunistring.so.5 /usr/lib/libsasl2.so.3 /usr/lib/libkrb5.so.3 /usr/lib/libk5crypto.so.3 /usr/lib/libcom_err.so.2 /usr/lib/libkrb5support.so.0 /usr/lib/libkeyutils.so.1 /usr/lib/libgcrypt.so.20 /usr/lib/libgpg-error.so.0 /usr/lib/libassuan.so.9 /usr/lib/libnpth.so.0 /usr/lib/
+COPY --from=cgr.dev/chainguard/git@sha256:5171da9b8f267b57743d4e2113ed875eba7b533fc3ad97d038852f238ea78ab5 /usr/lib/libpcre2-8.so.0 /usr/lib/libcurl.so.4 /usr/lib/libnghttp3.so.9 /usr/lib/libngtcp2_crypto_ossl.so.0 /usr/lib/libngtcp2.so.16 /usr/lib/libnghttp2.so.14 /usr/lib/libidn2.so.0 /usr/lib/libldap.so.2 /usr/lib/liblber.so.2 /usr/lib/libpsl.so.5 /usr/lib/libgssapi_krb5.so.2 /usr/lib/libunistring.so.5 /usr/lib/libsasl2.so.3 /usr/lib/libkrb5.so.3 /usr/lib/libk5crypto.so.3 /usr/lib/libcom_err.so.2 /usr/lib/libkrb5support.so.0 /usr/lib/libkeyutils.so.1 /usr/lib/libgcrypt.so.20 /usr/lib/libgpg-error.so.0 /usr/lib/libassuan.so.9 /usr/lib/libnpth.so.0 /usr/lib/
 # C library, libcrypt, the NSS compat module the static base's nsswitch.conf
 # names, and the python3 closure from the python image; it also covers the
 # libraries git, bash, busybox, make and claude share with it.
-COPY --from=cgr.dev/chainguard/python@sha256:f0f6deaebd6fb86b29d10098f343d97a87170f0e0c9b72e3b6cec9f6c205dd76 /usr/lib/ld-linux-x86-64.so.2 /usr/lib/libc.so.6 /usr/lib/libm.so.6 /usr/lib/libpthread.so.0 /usr/lib/libdl.so.2 /usr/lib/librt.so.1 /usr/lib/libresolv.so.2 /usr/lib/libnss_compat.so.2 /usr/lib/libcrypt.so.1 /usr/lib/libpython3.15.so.1.0 /usr/lib/libbz2.so.1 /usr/lib/libcrypto.so.4 /usr/lib/libssl.so.4 /usr/lib/libexpat.so.1 /usr/lib/libffi.so.8 /usr/lib/libgdbm.so.6 /usr/lib/libgdbm_compat.so.4 /usr/lib/liblzma.so.5 /usr/lib/libmpdec.so.4 /usr/lib/libncursesw.so.6 /usr/lib/libpanelw.so.6 /usr/lib/libreadline.so.8 /usr/lib/libsqlite3.so.0 /usr/lib/libtinfo.so.6 /usr/lib/libuuid.so.1 /usr/lib/libz.so.1 /usr/lib/libzstd.so.1 /usr/lib/libbrotlicommon.so.1 /usr/lib/libbrotlidec.so.1 /usr/lib/libbrotlienc.so.1 /usr/lib/
-COPY --from=cgr.dev/chainguard/git@sha256:98750b70d471bf502d527d398dc4c322f896842108a94ad1f52401f7f3624991 /usr/bin/git /usr/bin/git
-COPY --from=cgr.dev/chainguard/git@sha256:98750b70d471bf502d527d398dc4c322f896842108a94ad1f52401f7f3624991 /usr/libexec/git-core /usr/libexec/git-core
-COPY --from=cgr.dev/chainguard/git@sha256:98750b70d471bf502d527d398dc4c322f896842108a94ad1f52401f7f3624991 /usr/share/git-core /usr/share/git-core
+COPY --from=cgr.dev/chainguard/python@sha256:561e113801529e65c7a52d2fc0fe5564f26aa886f91231886d8799066e6f63a7 /usr/lib/ld-linux-x86-64.so.2 /usr/lib/libc.so.6 /usr/lib/libm.so.6 /usr/lib/libpthread.so.0 /usr/lib/libdl.so.2 /usr/lib/librt.so.1 /usr/lib/libresolv.so.2 /usr/lib/libnss_compat.so.2 /usr/lib/libcrypt.so.1 /usr/lib/libpython3.15.so.1.0 /usr/lib/libbz2.so.1 /usr/lib/libcrypto.so.4 /usr/lib/libssl.so.4 /usr/lib/libexpat.so.1 /usr/lib/libffi.so.8 /usr/lib/libgdbm.so.6 /usr/lib/libgdbm_compat.so.4 /usr/lib/liblzma.so.5 /usr/lib/libmpdec.so.4 /usr/lib/libncursesw.so.6 /usr/lib/libpanelw.so.6 /usr/lib/libreadline.so.8 /usr/lib/libsqlite3.so.0 /usr/lib/libtinfo.so.6 /usr/lib/libuuid.so.1 /usr/lib/libz.so.1 /usr/lib/libzstd.so.1 /usr/lib/libbrotlicommon.so.1 /usr/lib/libbrotlidec.so.1 /usr/lib/libbrotlienc.so.1 /usr/lib/
+COPY --from=cgr.dev/chainguard/git@sha256:5171da9b8f267b57743d4e2113ed875eba7b533fc3ad97d038852f238ea78ab5 /usr/bin/git /usr/bin/git
+COPY --from=cgr.dev/chainguard/git@sha256:5171da9b8f267b57743d4e2113ed875eba7b533fc3ad97d038852f238ea78ab5 /usr/libexec/git-core /usr/libexec/git-core
+COPY --from=cgr.dev/chainguard/git@sha256:5171da9b8f267b57743d4e2113ed875eba7b533fc3ad97d038852f238ea78ab5 /usr/share/git-core /usr/share/git-core
 # gpg signs commits through the host's gpg-agent, which the editor forwards
 # into the container; the key stays on the host.
-COPY --from=cgr.dev/chainguard/git@sha256:98750b70d471bf502d527d398dc4c322f896842108a94ad1f52401f7f3624991 /usr/bin/gpg /usr/bin/gpgconf /usr/bin/gpg-connect-agent /usr/bin/
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 /usr/lib/go /usr/lib/go
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 /usr/bin/make /usr/bin/make
-COPY --from=cgr.dev/chainguard/python@sha256:f0f6deaebd6fb86b29d10098f343d97a87170f0e0c9b72e3b6cec9f6c205dd76 /usr/bin/bash /usr/bin/bash
+COPY --from=cgr.dev/chainguard/git@sha256:5171da9b8f267b57743d4e2113ed875eba7b533fc3ad97d038852f238ea78ab5 /usr/bin/gpg /usr/bin/gpgconf /usr/bin/gpg-connect-agent /usr/bin/
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e /usr/lib/go /usr/lib/go
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e /usr/bin/make /usr/bin/make
+COPY --from=cgr.dev/chainguard/python@sha256:561e113801529e65c7a52d2fc0fe5564f26aa886f91231886d8799066e6f63a7 /usr/bin/bash /usr/bin/bash
 # busybox, and curl, which links only libcurl, libz and the C library that
 # the git and python closures above already carry.
-COPY --from=cgr.dev/chainguard/python@sha256:f0f6deaebd6fb86b29d10098f343d97a87170f0e0c9b72e3b6cec9f6c205dd76 /usr/bin/busybox /usr/bin/
-COPY --from=cgr.dev/chainguard/curl@sha256:f85c55beb1c1fcf7e88453f709ae2889d8389c8777d49f4cc622250637dd709a /usr/bin/curl /usr/bin/
-COPY --from=cgr.dev/chainguard/python@sha256:f0f6deaebd6fb86b29d10098f343d97a87170f0e0c9b72e3b6cec9f6c205dd76 /usr/bin/python3.15 /usr/bin/python3.15
-COPY --from=cgr.dev/chainguard/python@sha256:f0f6deaebd6fb86b29d10098f343d97a87170f0e0c9b72e3b6cec9f6c205dd76 /usr/lib/python3.15 /usr/lib/python3.15
+COPY --from=cgr.dev/chainguard/python@sha256:561e113801529e65c7a52d2fc0fe5564f26aa886f91231886d8799066e6f63a7 /usr/bin/busybox /usr/bin/
+COPY --from=cgr.dev/chainguard/curl@sha256:a3c641ea68b730d6110360da9bf62048f27a16d437a0a045273c2d195cd9a72f /usr/bin/curl /usr/bin/
+COPY --from=cgr.dev/chainguard/python@sha256:561e113801529e65c7a52d2fc0fe5564f26aa886f91231886d8799066e6f63a7 /usr/bin/python3.15 /usr/bin/python3.15
+COPY --from=cgr.dev/chainguard/python@sha256:561e113801529e65c7a52d2fc0fe5564f26aa886f91231886d8799066e6f63a7 /usr/lib/python3.15 /usr/lib/python3.15
 COPY --from=tools /go/bin/golangci-lint /go/bin/govulncheck /go/bin/cosign /usr/bin/
 COPY --from=unpack /tmp/package/claude /usr/bin/claude
 COPY --from=unpack /tmp/bin/podman-remote-static-linux_amd64 /usr/bin/podman
 COPY --from=unpack /tmp/vibe-acp /usr/bin/vibe-acp
 COPY --from=unpack /tmp/_internal /usr/bin/_internal
 ADD --checksum=sha256:cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359 --chmod=755 https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64 /usr/bin/docker-compose
-COPY --from=cgr.dev/chainguard/python@sha256:f0f6deaebd6fb86b29d10098f343d97a87170f0e0c9b72e3b6cec9f6c205dd76 /etc/terminfo /etc/terminfo
+COPY --from=cgr.dev/chainguard/python@sha256:561e113801529e65c7a52d2fc0fe5564f26aa886f91231886d8799066e6f63a7 /etc/terminfo /etc/terminfo
 USER 0
 # bash is sh; python3, go and gofmt are relative links; the busybox applets
 # stand in for coreutils, grep and find. busybox --install keeps every name
@@ -78,7 +78,7 @@ RUN ["/usr/bin/busybox", "ln", "-s", "../lib/go/bin/go", "../lib/go/bin/gofmt", 
 RUN ["/usr/bin/busybox", "--install", "-s", "/usr/bin"]
 # The C++ runtime, libgcc_s and libutil the editor's server needs, from the
 # Go image; see docs/DEVELOPMENT-ENDPOINT-PREMISES.md.
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 /usr/lib/libstdc++.so.6 /usr/lib/libgcc_s.so.1 /usr/lib/libutil.so.1 /usr/lib/
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e /usr/lib/libstdc++.so.6 /usr/lib/libgcc_s.so.1 /usr/lib/libutil.so.1 /usr/lib/
 COPY passwd group /etc/
 COPY --chown=1000:1000 home/dev/ /home/dev/
 USER dev

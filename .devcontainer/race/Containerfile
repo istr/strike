@@ -6,22 +6,22 @@
 # under a rootless engine is the endpoint user and is what reaches the engine
 # socket.
 FROM cgr.dev/chainguard/static@sha256:61f512761cd07bf508307609981979bfa7888e3b767166a9f6f5e7f1e609b3e0
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 /usr/lib/go /usr/lib/go
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e /usr/lib/go /usr/lib/go
 # Runtime closure of gcc, cc1, collect2, as and ld, and the NSS compat module
 # the static base's nsswitch.conf names.
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 /usr/lib/ld-linux-x86-64.so.2 /usr/lib/libc.so.6 /usr/lib/libnss_compat.so.2 /usr/lib/libm.so.6 /usr/lib/libz.so.1 /usr/lib/libzstd.so.1 /usr/lib/libisl.so.23 /usr/lib/libmpc.so.3 /usr/lib/libmpfr.so.6 /usr/lib/libgmp.so.10 /usr/lib/
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e /usr/lib/ld-linux-x86-64.so.2 /usr/lib/libc.so.6 /usr/lib/libnss_compat.so.2 /usr/lib/libm.so.6 /usr/lib/libz.so.1 /usr/lib/libzstd.so.1 /usr/lib/libisl.so.23 /usr/lib/libmpc.so.3 /usr/lib/libmpfr.so.6 /usr/lib/libgmp.so.10 /usr/lib/
 # Link-time C runtime, the files a race link opens: crt objects, the libc.so
 # linker script with the files it names, and the libraries cgo links with -l.
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 /usr/lib/crt1.o /usr/lib/crti.o /usr/lib/crtn.o /usr/lib/libc.so /usr/lib/libc.so-2.44 /usr/lib/libc_nonshared.a /usr/lib/libpthread.a /usr/lib/libresolv.so /usr/lib/libresolv.so.2 /usr/lib/libgcc_s.so /usr/lib/libgcc_s.so.1 /usr/lib/libgcc_s_asneeded.so /usr/lib/libatomic_asneeded.so /usr/lib/libatomic.so /usr/lib/
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 /usr/bin/gcc /usr/bin/as /usr/bin/ld /usr/bin/
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e /usr/lib/crt1.o /usr/lib/crti.o /usr/lib/crtn.o /usr/lib/libc.so /usr/lib/libc.so-2.44 /usr/lib/libc_nonshared.a /usr/lib/libpthread.a /usr/lib/libresolv.so /usr/lib/libresolv.so.2 /usr/lib/libgcc_s.so /usr/lib/libgcc_s.so.1 /usr/lib/libgcc_s_asneeded.so /usr/lib/libatomic_asneeded.so /usr/lib/libatomic.so /usr/lib/
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e /usr/bin/gcc /usr/bin/as /usr/bin/ld /usr/bin/
 # gcc's programs without cc1plus and lto1: the image has no g++, and cgo
 # passes no -flto.
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 --exclude=**/cc1plus --exclude=**/lto1 /usr/libexec/gcc /usr/libexec/gcc
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e --exclude=**/cc1plus --exclude=**/lto1 /usr/libexec/gcc /usr/libexec/gcc
 # gcc's startup files, libgcc, headers and specs, without the plugins only
 # -fplugin loads.
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 --exclude=**/plugin /usr/lib/gcc /usr/lib/gcc
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e --exclude=**/plugin /usr/lib/gcc /usr/lib/gcc
 # The C headers, without libstdc++'s in c++, which only cc1plus reads. The
 # engine reads an exclude as a regular expression and stops on a bare +.
-COPY --from=cgr.dev/chainguard/go@sha256:eaa73def95a52cd470f670c2e88da7445498f43c1dd6ffb1512a15ae2729b932 --exclude=**/c[+][+] /usr/include /usr/include
+COPY --from=cgr.dev/chainguard/go@sha256:ecf5213ba85912dff2ad52e7129e0eedd7f832e3ca9f4f92bb0df6f96af3096e --exclude=**/c[+][+] /usr/include /usr/include
 USER 0
 ENV PATH=/usr/lib/go/bin:/usr/bin
