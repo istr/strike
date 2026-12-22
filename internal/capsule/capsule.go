@@ -66,7 +66,7 @@ type Records struct {
 	SSH         []SSHConnectionRecord
 }
 
-// ErrCapsuleClosed is returned by Start after Close/Stop.
+// ErrCapsuleClosed is returned by Start and BridgePeer after Stop.
 var ErrCapsuleClosed = errors.New("capsule: closed")
 
 // NetworkCapsule is a per-step network aggregate.
@@ -477,6 +477,9 @@ const exitStatusFailed uint32 = 255
 // the close or when its connection ends, so a caller that ends a bridge early
 // closes that connection before it waits for BridgePeer. ctx bounds the
 // upstream from the dial to the running command (ADR-052 D2).
+//
+// A capsule that has stopped bridges nothing: its step is over, and its tokens
+// with it (ADR-038 D5). BridgePeer then returns ErrCapsuleClosed.
 func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, token string, cmd GitCommand) error {
 	status := exitStatusFailed
 	var stdinPump sync.WaitGroup
@@ -486,6 +489,9 @@ func (c *NetworkCapsule) BridgePeer(ctx context.Context, channel ssh.Channel, to
 	k, ok := c.peerIndexForToken(token)
 	if !ok {
 		return errors.New("capsule: unknown token")
+	}
+	if c.stopped() {
+		return ErrCapsuleClosed
 	}
 	upstream, err := c.dialPeer(ctx, k, cmd)
 	if err != nil {
@@ -591,7 +597,9 @@ func (c *NetworkCapsule) connectPeer(ctx context.Context, k int, cmd GitCommand,
 }
 
 // negotiatedAlgorithms returns the algorithms conn, a client connection,
-// negotiated: what the client writes travels to the server.
+// negotiated: what the client writes travels to the server. Every connection
+// of ssh.NewClientConn reports them, but its type does not say so, so the
+// assertion is checked.
 func negotiatedAlgorithms(conn ssh.Conn) (*SSHAlgorithms, error) {
 	meta, ok := conn.(ssh.AlgorithmsConnMetadata)
 	if !ok {

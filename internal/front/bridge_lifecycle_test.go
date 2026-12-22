@@ -62,8 +62,8 @@ func startTestBridge(ctx context.Context, t *testing.T, peer testPeer) testBridg
 	return testBridge{front: f, capsule: caps, token: token}
 }
 
-// openSession opens a session on the front and presents the token.
-func (b testBridge) openSession(t *testing.T) *ssh.Session {
+// dial opens a connection to the front.
+func (b testBridge) dial(t *testing.T) *ssh.Client {
 	t.Helper()
 	conn, err := ssh.Dial("tcp", b.front.Addr().String(), &ssh.ClientConfig{
 		User:            "test",
@@ -73,6 +73,12 @@ func (b testBridge) openSession(t *testing.T) *ssh.Session {
 		t.Fatalf("dial front SSH: %v", err)
 	}
 	t.Cleanup(func() { closeExpected(t, conn, "ssh conn") })
+	return conn
+}
+
+// openSession opens a session on conn and presents the token.
+func (b testBridge) openSession(t *testing.T, conn *ssh.Client) *ssh.Session {
+	t.Helper()
 	session, err := conn.NewSession()
 	if err != nil {
 		t.Fatalf("new session: %v", err)
@@ -83,11 +89,18 @@ func (b testBridge) openSession(t *testing.T) *ssh.Session {
 	return session
 }
 
-// startCommand runs cmd in a new session and returns the session with its
-// stdin, which stays open until the test closes it, and its stdout.
+// startCommand runs cmd in a session on a new connection and returns the
+// session with its stdin, which stays open until the test closes it, and its
+// stdout.
 func (b testBridge) startCommand(t *testing.T, cmd string) (*ssh.Session, io.WriteCloser, io.Reader) {
 	t.Helper()
-	session := b.openSession(t)
+	return b.startCommandOn(t, b.dial(t), cmd)
+}
+
+// startCommandOn does on conn what startCommand does on a new connection.
+func (b testBridge) startCommandOn(t *testing.T, conn *ssh.Client, cmd string) (*ssh.Session, io.WriteCloser, io.Reader) {
+	t.Helper()
+	session := b.openSession(t, conn)
 	stdin, err := session.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +168,8 @@ func startUpstreamPeer(t *testing.T, run func(channel ssh.Channel, cmd string)) 
 }
 
 // startStalledListener listens on network and address, reports on reached the
-// first byte a client sends, and never answers it.
+// first byte a client sends, never answers it, and reports on reached once more
+// when the client has closed the connection.
 func startStalledListener(t *testing.T, network, address string, reached chan<- struct{}) net.Listener {
 	t.Helper()
 	var lc net.ListenConfig
@@ -178,6 +192,7 @@ func startStalledListener(t *testing.T, network, address string, reached chan<- 
 		if cErr := conn.Close(); cErr != nil {
 			log.Printf("stalled listener: close: %v", cErr)
 		}
+		reached <- struct{}{}
 	}()
 	return l
 }
@@ -242,7 +257,7 @@ func TestBridge_StdinEndReachesUpstream(t *testing.T) {
 
 // TestBridge_ContextEndsBridge cancels the context of a bridge at each point
 // where it waits for the other side: the SSH handshake of the peer, the
-// signature of the agent, and the running command. Each time the bridge ends
+// answer of the agent, and the running command. Each time the bridge ends
 // the session of the container with the status of a failed bridge, and leaves
 // one record.
 func TestBridge_ContextEndsBridge(t *testing.T) {
@@ -367,8 +382,9 @@ func TestBridge_RecordsCommandAndAlgorithms(t *testing.T) {
 }
 
 // TestBridge_OutsideGrammarRefused asserts that a request with a valid token
-// that is not exactly one git command with one quoted path is refused and
-// opens no connection to the peer.
+// that is not exactly one git command with one quoted path is refused, opens
+// no connection to the peer, and leaves one record that names the reason and
+// nothing of the request.
 func TestBridge_OutsideGrammarRefused(t *testing.T) {
 	peer := startUpstreamPeer(t, func(channel ssh.Channel, _ string) {
 		echoAndExit(channel, "", "", 0)
@@ -390,13 +406,13 @@ func TestBridge_OutsideGrammarRefused(t *testing.T) {
 		"sh -c 'git-upload-pack x'",
 	} {
 		t.Run(cmd, func(t *testing.T) {
-			session := bridge.openSession(t)
+			before := len(bridge.capsule.Records().SSH)
+			session := bridge.openSession(t, bridge.dial(t))
 			if err := session.Start(cmd); err == nil {
 				t.Errorf("the front admitted %q", cmd)
 			}
+			recs := bridge.capsule.Records().SSH[before:]
+			checkRefusals(t, recs, capsule.SSHRefusalExecOutsideGrammar)
 		})
-	}
-	if recs := bridge.capsule.Records().SSH; len(recs) != 0 {
-		t.Errorf("SSH records = %+v, want none", recs)
 	}
 }

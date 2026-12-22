@@ -485,7 +485,13 @@ func (rc *runContext) executeContainerStep(ctx context.Context, step *lane.Step,
 	if !ok {
 		return fmt.Errorf("%s: no pre-built capsule", safeName)
 	}
+	// Runs after the container is removed, which is deferred later. The stop
+	// comes first: from then on the tokens of the step open nothing
+	// (ADR-038 D5), and the records are read once, below.
 	defer func() {
+		if stopErr := caps.Stop(); stopErr != nil {
+			log.Printf("WARN   %s: capsule stop: %v", safeName, stopErr)
+		}
 		caps.CloseOutbound()
 		rc.runtime.RecordNetwork(stepID, caps.Records())
 	}()
@@ -945,9 +951,9 @@ func (rc *runContext) buildCapsules(ctx context.Context) error {
 	return nil
 }
 
-// stopCapsules stops every pre-built capsule at lane end. Per-step network
-// records are snapshotted as each step finishes (executeContainerStep), so
-// this only closes listeners; record collection is not repeated here.
+// stopCapsules stops every pre-built capsule at lane end. A step that ran has
+// stopped its own and read its network records (executeContainerStep), so this
+// is the backstop for the steps that did not run.
 func (rc *runContext) stopCapsules() {
 	for name, caps := range rc.capsules {
 		if stopErr := caps.Stop(); stopErr != nil {

@@ -50,7 +50,9 @@ type SSHDirection struct {
 	MAC    string `json:",omitempty"`
 }
 
-// SSHConnectionRecord captures one connection attempt to an SSH peer. The
+// SSHConnectionRecord captures one connection attempt to an SSH peer, or, with
+// DecisionDenied, the refusal of a connection of the container (RecordRefusal).
+// One connection of a container leaves at most one record of each kind. The
 // front terminates the SSH of the container and the capsule opens its own
 // connection to the peer, so the record holds what the capsule observed as the
 // client (ADR-038 D7): the upstream IPs resolved for the peer and the one
@@ -66,6 +68,7 @@ type SSHConnectionRecord struct {
 	Host               string               // declared upstream host (no port)
 	HostKeyFingerprint primitive.Digest     // "sha256:<hex>" of the validated host key; set on DecisionAllowed
 	HostKeyType        endpoint.HostKeyType // type of the validated host key, e.g. "ssh-ed25519"; set on DecisionAllowed
+	Refusal            SSHRefusal           `json:",omitempty"` // set on DecisionDenied, with Time, Host and Port alone
 	Err                string
 	Decision           mediator.Decision
 	Resolved           []netip.Addr // upstream IPs from the DoT lookup

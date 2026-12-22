@@ -1,13 +1,13 @@
 // Package front is strike's lane-run control-plane front (ADR-038 D2): a
-// single run-level component that will terminate container-facing SSH
-// sessions, read the in-band capability token, and dispatch to per-step
-// capsule contexts. It follows the bind-then-serve pattern: New binds the
-// host-loopback listener and exposes the address (so lane setup can build
-// state that depends on it), and Start launches the accept loop as the last
-// setup step. Until the terminating SSH server lands (ADR-038) every
-// accepted connection is refused (fail-closed). The front holds a
-// flat token -> capsule dispatch map (ADR-038 D5): Register records a
-// capsule's token, Lookup recovers the capsule. The map is built during the
+// single run-level component that terminates the SSH connections of step
+// containers, reads the in-band capability token, and hands the one git
+// command of a connection to the capsule the token belongs to. Everything else
+// a container asks for is refused and closes its connection. It follows the
+// bind-then-serve pattern: New binds the host-loopback listener and exposes
+// the address (so lane setup can build state that depends on it), and Start
+// launches the accept loop as the last setup step. The front holds a flat
+// token -> capsule dispatch map (ADR-038 D5): Register records a capsule's
+// token, Lookup recovers the capsule. The map is built during the
 // single-threaded setup phase and frozen before Start launches the accept
 // loop, so it needs no lock.
 package front
@@ -128,11 +128,10 @@ func (f *Front) HostKeyPublic() ssh.PublicKey {
 	return f.hostKey.PublicKey()
 }
 
-// serve accepts container-facing SSH connections, terminates each with the
-// synthetic host key and none auth, reads the STRIKE_PEER token, looks up the
-// capsule, parses the command, and hands the channel to capsule.BridgePeer
-// (ADR-038 D5). The front never dials the peer; the capsule does. The loop
-// ends when Close closes the listener.
+// serve accepts container-facing SSH connections and handles each in a
+// goroutine of its own, with the synthetic host key and none auth (ADR-038
+// D5). The front never dials the peer; the capsule does. The loop ends when
+// Close closes the listener.
 func (f *Front) serve(ctx context.Context) {
 	cfg := &ssh.ServerConfig{NoClientAuth: true}
 	cfg.AddHostKey(f.hostKey)
@@ -145,8 +144,9 @@ func (f *Front) serve(ctx context.Context) {
 	}
 }
 
+// handleConn terminates one SSH connection and serves it until it has ended.
 func (f *Front) handleConn(ctx context.Context, conn net.Conn, cfg *ssh.ServerConfig) {
-	sshConn, chans, reqs, hErr := ssh.NewServerConn(conn, cfg)
+	sshConn, channels, globals, hErr := ssh.NewServerConn(conn, cfg)
 	if hErr != nil {
 		// Handshake failed: sshConn does not own conn, so close it here.
 		// Stray probes/keyscans land here and fail closed quietly.
@@ -156,29 +156,23 @@ func (f *Front) handleConn(ctx context.Context, conn net.Conn, cfg *ssh.ServerCo
 	// sshConn owns the underlying conn; closing it closes conn. Do not also
 	// close conn, or the second close logs "use of closed network connection".
 	defer closer.Warn(sshConn, "front ssh conn")
-	go ssh.DiscardRequests(reqs)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
-	for newChan := range chans {
-		if newChan.ChannelType() != "session" {
-			rejectErr := newChan.Reject(ssh.UnknownChannelType, "only session channels")
-			if rejectErr != nil {
-				log.Printf("WARN   front: reject non-session channel: %v", rejectErr)
-			}
-			continue
-		}
-		channel, requests, aErr := newChan.Accept()
-		if aErr != nil {
-			return
-		}
-		f.handleSession(ctx, channel, requests)
-		break
-	}
 	// The front did not initiate this connection (the engine did, via pasta),
-	// so it does not tear it down. After the session, wait for the client to
-	// disconnect -- it does once it has the exit-status -- or for pasta to
-	// close the inbound when the container is reaped. Either ends the Wait;
-	// the deferred sshConn close is then a backstop on an already-closed conn.
-	// No timer: the container lifecycle bounds the wait.
+	// so it tears it down only to refuse it. After a session that ended
+	// normally, run waits for the client to disconnect -- it does once it has
+	// the exit-status -- or for pasta to close the inbound when the container
+	// is reaped. The deferred close is then a backstop on an already-closed
+	// conn. No timer: the container lifecycle bounds the wait.
+	c := &connection{conn: sshConn, front: f, cancel: cancel}
+	c.run(ctx, channels, globals)
+	if c.pending && c.caps == nil {
+		log.Printf("WARN   front: refused without a valid token: %s", capsule.SSHRefusalGlobalRequestRefused)
+	}
+	if c.refused {
+		return
+	}
 	// A client disconnect here (e.g. git's reason-11 "disconnected by user" at
 	// clone end) is normal teardown, not a failure; x/crypto/ssh has no
 	// exported disconnect type, so match the rendered error.
@@ -186,57 +180,6 @@ func (f *Front) handleConn(ctx context.Context, conn net.Conn, cfg *ssh.ServerCo
 		!closer.IsExpectedClose(wErr) &&
 		!strings.Contains(wErr.Error(), "ssh: disconnect") {
 		log.Printf("WARN   front: conn wait: %v", wErr)
-	}
-}
-
-func (f *Front) handleSession(ctx context.Context, channel ssh.Channel, requests <-chan *ssh.Request) {
-	defer closer.Warn(channel, "front session channel")
-	var token string
-	for req := range requests {
-		switch req.Type {
-		case "env":
-			token = f.handleEnv(req, token)
-		case "exec":
-			f.handleExec(ctx, req, channel, token)
-			return
-		default:
-			replyReq(req, false)
-		}
-	}
-}
-
-func (f *Front) handleEnv(req *ssh.Request, token string) string {
-	var env struct{ Name, Value string }
-	if ssh.Unmarshal(req.Payload, &env) == nil && env.Name == "STRIKE_PEER" {
-		token = env.Value
-	}
-	replyReq(req, true)
-	return token
-}
-
-// handleExec admits an exec request that carries a registered token and one of
-// the two git commands (ADR-038 D1), and hands the parsed command to the
-// capsule the token belongs to. The bytes of the request go no further.
-func (f *Front) handleExec(ctx context.Context, req *ssh.Request, channel ssh.Channel, token string) {
-	caps, ok := f.Lookup(token)
-	if !ok {
-		replyReq(req, false)
-		return
-	}
-	var ex struct{ Command string }
-	if ssh.Unmarshal(req.Payload, &ex) != nil {
-		replyReq(req, false)
-		return
-	}
-	cmd, pErr := capsule.ParseGitCommand(ex.Command)
-	if pErr != nil {
-		replyReq(req, false)
-		return
-	}
-	replyReq(req, true)
-	// BridgePeer ends the session of the container on every path.
-	if bErr := caps.BridgePeer(ctx, channel, token, cmd); bErr != nil {
-		log.Printf("WARN   front: bridge peer: %v", bErr)
 	}
 }
 
