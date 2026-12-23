@@ -1,6 +1,7 @@
 package endpoint_test
 
 import (
+	"crypto/tls"
 	"slices"
 	"strings"
 	"testing"
@@ -150,5 +151,74 @@ func TestSSHSignatureAlgorithmsOf(t *testing.T) {
 				t.Errorf("SSHSignatureAlgorithmsOf(%q) = %q, want %q", tc.types, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestTLSCipherSuiteOrder checks both lists of TLS cipher suites against the
+// tiers of ADR-062 D2, written out here apart from the contract, and against
+// the suites crypto/tls implements and does not mark insecure. crypto/tls
+// counts suites with CBC among those, so the names are checked as well.
+func TestTLSCipherSuiteOrder(t *testing.T) {
+	tests := []struct {
+		name    string
+		prefix  string
+		got     []string
+		tiers   [][]string
+		version uint16
+	}{
+		{
+			name:   "TLS 1.2",
+			prefix: "TLS_ECDHE_",
+			got:    endpoint.WireNames(endpoint.TLS12CipherSuiteOrder()),
+			tiers: [][]string{
+				{},
+				{
+					"TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384", "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+					"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+				},
+				{"TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256", "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"},
+			},
+			version: tls.VersionTLS12,
+		},
+		{
+			name:   "TLS 1.3",
+			prefix: "TLS_",
+			got:    endpoint.WireNames(endpoint.TLS13CipherSuiteOrder()),
+			tiers: [][]string{
+				{},
+				{"TLS_AES_256_GCM_SHA384", "TLS_AES_128_GCM_SHA256"},
+				{"TLS_CHACHA20_POLY1305_SHA256"},
+			},
+			version: tls.VersionTLS13,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if want := slices.Concat(tc.tiers...); !slices.Equal(tc.got, want) {
+				t.Errorf("order = %q, want %q", tc.got, want)
+			}
+			for _, name := range tc.got {
+				if !slices.ContainsFunc(tls.CipherSuites(), func(s *tls.CipherSuite) bool {
+					return s.Name == name && slices.Equal(s.SupportedVersions, []uint16{tc.version})
+				}) {
+					t.Errorf("crypto/tls lists no secure suite %q for %s alone", name, tc.name)
+				}
+				if !strings.HasPrefix(name, tc.prefix) || strings.Contains(name, "CBC") {
+					t.Errorf("%q uses CBC or has no forward secrecy", name)
+				}
+			}
+		})
+	}
+}
+
+// TestTLSGroupOrder checks the groups against the tiers of ADR-062 D2.
+func TestTLSGroupOrder(t *testing.T) {
+	want := slices.Concat(
+		[]string{"SecP384r1MLKEM1024", "SecP256r1MLKEM768", "X25519MLKEM768"},
+		[]string{"secp384r1", "secp521r1", "secp256r1"},
+		[]string{"x25519"},
+	)
+	if got := endpoint.WireNames(endpoint.TLSGroupOrder()); !slices.Equal(got, want) {
+		t.Errorf("order = %q, want %q", got, want)
 	}
 }
