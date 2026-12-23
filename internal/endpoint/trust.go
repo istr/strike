@@ -1,6 +1,6 @@
 // Package endpoint holds the concept-tier value types for the external network
 // endpoints strike contacts. The TLS trust anchor and the SSH host key are both
-// generated into cue_types_gen.go; this file carries the behaviors the
+// generated into endpoint.gen.go; this file carries the behaviors the
 // generator cannot express. Of strike's own packages it depends only on
 // primitive.
 package endpoint
