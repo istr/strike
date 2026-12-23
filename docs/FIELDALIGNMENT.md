@@ -165,6 +165,37 @@ never reports one. The signing path canonicalizes JSON (RFC 8785,
 Reordering would gain garbage-collector scan bytes only; there is no security
 implication.
 
+## A struct passed to ssh.Marshal is a wire format
+
+`ssh.Marshal` writes the fields of a struct in declaration order, and
+`ssh.Unmarshal` reads them in that order. The field order is therefore the
+wire format, and a reorder that satisfies the analyzer changes the bytes
+without an error. Keep the order, and clear a finding by changing the type of
+a field: a `string` and a `[]byte` have the same encoding, a length and the
+bytes. The one exception is a `[]byte` field with the tag `ssh:"rest"`, which
+is written without a length.
+
+**Bad** (48 leading pointer bytes, optimal 40; moving `KeyBytes` to the end
+clears the finding and breaks the format):
+
+```go
+ssh.Marshal(struct {
+    Name        string
+    KeyBytes    []byte
+    Application string
+}{ssh.KeyAlgoSKED25519, key, "ssh:"})
+```
+
+**Good** (40 leading pointer bytes, the same bytes on the wire):
+
+```go
+ssh.Marshal(struct {
+    Name        string
+    KeyBytes    string
+    Application string
+}{ssh.KeyAlgoSKED25519, string(key), "ssh:"})
+```
+
 ## Decision procedure when writing a new struct
 
 1. List the fields with their Go type.
