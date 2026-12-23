@@ -72,7 +72,7 @@ ledger: claims: {
 		roadmap:     ["item-0002"]
 	}
 	"C-007": {
-		statement:   "Every TLS connection strike opens for a lane, and every TLS connection the mediator accepts from a step container, completes only with a negotiated suite and group in the admitted sets."
+		statement:   "Every TLS connection strike opens, and every TLS connection the mediator accepts from a step container, completes only with a negotiated suite and group in the admitted sets."
 		sources:     ["ADR-062 D2", "ADR-062 D5", "ADR-062 D7", "ADR-062 D9"]
 		principles:  ["Peers are declared", "Enforcement is structural, not discretionary"]
 		adrs:        ["ADR-062", "ADR-032"]

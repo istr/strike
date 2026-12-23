@@ -7,6 +7,11 @@
 > `RenderKnownHosts`; the parametrized-key-material note below describes how a
 > signing vector would be handled, not a current one.
 
+> **Amended by [ADR-062](ADR-062-ssh-and-tls-algorithm-policy.md):**
+> the front holds one synthetic host key per host key type, so the vector
+> input `front_key` of `RenderKnownHosts` is a list, and the output has one
+> line per host and key.
+
 ## Status
 
 Accepted.

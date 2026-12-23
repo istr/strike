@@ -579,3 +579,109 @@ Sources: x/crypto v0.61.0 (`ssh/client_auth.go`, `ssh/handshake.go`,
 section 3.7: https://epflicht.ulb.uni-bonn.de/download/pdf/594095;
 OpenSSH 10.6 release notes: https://www.openssh.org/txt/release-10.6;
 Debian bug 1142934: https://bugs.debian.org/1142934.
+
+## Amendment 2026-12-24 -- a lane may name any subset of the TLS 1.3 suites, the check runs in the handshake, and the policy covers strike verify
+
+The planning of the TLS part at `d11d93f`, read against crypto/tls of Go
+1.27.5, found a limit that D7 does not state, a connection that no lane
+could narrow, connections that no decision covers, and an assumption
+that is incomplete.
+
+**The TLS 1.3 suites.** crypto/tls takes no list of TLS 1.3 suites, on
+either side of a connection. A client offers all three, and a server
+picks by a fixed order (`processClientHello`,
+`handshake_server_tls13.go`): `TLS_AES_128_GCM_SHA256` first, or
+`TLS_CHACHA20_POLY1305_SHA256` first when the host has no AES hardware
+or the client does not put an AES-GCM suite first. A lane may still name
+every subset that is not empty, but D7 can then refuse a connection
+although both sides support an admitted suite. DR3 does not hold for
+these suites:
+
+- A lane that admits `TLS_AES_256_GCM_SHA384` alone gets a connection
+  through the mediator only from a client that offers no other suite of
+  the three, and to a peer only when the peer picks that suite.
+- A lane that excludes ChaCha20 loses the connection of a client that
+  offers it when the client puts it first or the host of the mediator
+  has no AES hardware.
+
+Rejected: a list that must contain `TLS_AES_128_GCM_SHA256`. RFC 9846,
+section 9.1, makes that suite mandatory to implement only where no
+application profile says otherwise. RFC 9151 is a profile that asks for
+`TLS_AES_256_GCM_SHA384`, and a lane under it could not say so. Also
+rejected: no declaration for these suites, because no lane could then
+reach the strict BSI profile (DR5).
+
+**The check.** D7 now reads:
+
+> Every TLS configuration strike builds checks the negotiated suite and
+> group against the admitted sets while the handshake runs, resumed
+> handshakes included. A handshake outside them fails with an error that
+> names the value and, where a lane narrows the set, the field of the
+> lane. In a full TLS 1.2 handshake strike opens, the group is not yet
+> known to this check; crypto/tls refuses a group strike did not offer.
+
+The check stands in `VerifyConnection` of the shared construction of D2.
+It therefore also covers a connection that strike configures but never
+holds, such as the one to the container engine. Rejected: a check at
+each place that dials, which a further place could leave out.
+
+**The container engine.** D5 names the connection to the engine, but
+`strike run` opens it before it reads the lane. The order changes:
+`strike run` validates the lane first and connects after it, so the lane
+narrows that connection as well. It keeps its minimum of TLS 1.3.
+
+**strike verify.** `strike verify` runs no lane and can work without
+one. Its connections take the full sets of D2, and no lane narrows them,
+not even the one it is given as a policy. C-007 now reads, here and in the
+ledger:
+
+- C-007: Every TLS connection strike opens, and every TLS connection the
+  mediator accepts from a step container, completes only with a
+  negotiated suite and group in the admitted sets.
+
+**The lane declaration.** The field of D5 is `algorithm`, in the
+singular like the fields below it. No attestation repeats it: the sealed
+`laneDigest` binds every byte of the lane.
+
+**The TLS enums.** `contract/endpoint/algorithms.cue` holds the TLS part
+of D8: `#TLS12CipherSuite`, `#TLS13CipherSuite` and `#TLSGroup`, each
+derived from its ordered list. The order states the tiers of D2;
+crypto/tls does not follow it.
+
+**A2 is incomplete.** The GODEBUG settings `tlskex` and `tlsauth`, which
+Go 1.27.5 has by a backport, apply to every configuration, one with an
+explicit `CurvePreferences` included. They only restrict, so they admit
+nothing outside the policy, but a value other than `all` can make a
+handshake fail. The three settings A2 names leave the membership of an
+explicit set as it is; `tlsdemote256ecc` changes its order.
+
+**The host keys of the front in ADR-017.** The amendment of
+[ADR-017](ADR-017-cross-validation-vectors.md) on complete inputs says
+that `RenderKnownHosts` renders the synthetic host key of the front on
+every line. The front holds one key per type (D9), so the vector input
+`front_key` is a list, and the output has one line per host and key.
+
+**Consequences.**
+
+- `strike run` reports an invalid lane without contacting the engine.
+- `strike verify` no longer reaches a registry that supports only suites
+  or groups outside D2.
+- A setting for signature schemes exists as `tlsauth`, but for the whole
+  process, so no lane can narrow them with it.
+
+**Supersedes, in this record:**
+
+- In Status, "every SSH and TLS connection of a lane" is read as "every
+  SSH and TLS connection of a lane and every TLS connection of
+  `strike verify`".
+- In D5, `algorithms?` is read as `algorithm?`.
+- D7 is read as above.
+- In Revisit when, "a setting for signature schemes or for TLS 1.3
+  suites" is read as "a setting in `tls.Config` for either".
+- In Confirmation, and in the amendment of 2026-12-23, C-007 is read as
+  above.
+
+Sources: Go 1.27.5 (`crypto/tls/defaults.go`, `policy.go`, `common.go`,
+`handshake_client.go`, `handshake_server_tls13.go`, `doc/godebug.md`);
+RFC 9846 section 9.1: https://www.rfc-editor.org/rfc/rfc9846.html;
+RFC 9151 section 7: https://www.rfc-editor.org/rfc/rfc9151.html.
