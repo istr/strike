@@ -465,3 +465,117 @@ moves them to the actual state.
   `ssh/keys.go`, `ssh/kex.go`, `ssh/client.go`, `ssh/mldsa.go`.
 - Go 1.27.5 (`f5502b7`): `crypto/tls/common.go`, `defaults.go`,
   `cipher_suites.go`.
+
+## Amendment 2026-12-23 -- connections are named by their direction, the policy covers the key strike authenticates with, and RSA keys have a minimum size
+
+The planning of the SSH part at `d0f82b0`, read against x/crypto
+v0.61.0, found one wrong phrase, one gap and one outdated assumption.
+
+**The direction of a connection.** strike is never the server of a peer.
+It accepts SSH and TLS connections in two places only, both from its own
+step containers: the SSH front and the TLS mediator. "As client or as
+server" therefore misnames the scope. C-006 and C-007 now read, here and
+in the ledger:
+
+- C-006: Every SSH connection strike opens to a peer offers exactly the
+  admitted values of each list, in the order of the contract, with the
+  host key list narrowed to the types of the declared keys of the peer.
+  The SSH front accepts from a step container only the admitted values.
+- C-007: Every TLS connection strike opens for a lane, and every TLS
+  connection the mediator accepts from a step container, completes only
+  with a negotiated suite and group in the admitted sets.
+
+The front does not offer its values in the order of the contract. In SSH
+the order of the client decides (RFC 4253 section 7.1), so nothing
+depends on the order of the front. x/crypto also fixes it in part: an
+accepting side lists `rsa-sha2-256` before `rsa-sha2-512` for an RSA
+host key (`sendKexInit`, `ssh/handshake.go`).
+
+**The key strike authenticates itself with.** D1 names the host key
+algorithms, but not the algorithm with which strike signs at the peer.
+For an RSA key of the agent, x/crypto falls back to `ssh-rsa`, a SHA-1
+signature, when the peer sends no `server-sig-algs` extension or shares
+no algorithm with it (`pickSignatureAlgorithm`, `ssh/client_auth.go`).
+That contradicts DR1. The rules:
+
+- The host key list of D1 is also the list for the client
+  authentication. A key of the agent is offered only when the list holds
+  an algorithm for it. A SHA-1 signature, a DSA key and a security key
+  (`sk-`) are therefore excluded, as D3 excludes them for host keys. For
+  an SSH certificate of the agent, the algorithm of the certified key
+  decides.
+- An RSA key signs with `rsa-sha2-512` before `rsa-sha2-256`, and never
+  with `ssh-rsa`. Between the keys, the order of the agent stays.
+- When no key of the agent is left, the connection fails with an error
+  that says so.
+- The lane narrows this list by a field of its own, `clientKey?` beside
+  `hostKey?` in `ssh?` of D5, with values of the same enum. The peer
+  chooses its host key and the operator the key of the agent, so one
+  field cannot stand for both.
+
+The front applies the same list to the key a step container
+authenticates with.
+
+The strict BSI profile of DR5 treats both lists alike: TR-02102-4,
+section 3.7, refers for the client authentication to the algorithms of
+the server authentication. That section was read in version 2020-01
+only, not in version 2026-01.
+
+**RSA keys.** An RSA key has at least 3000 bits, the declared host key
+of a peer and the key of the agent alike. It is the bound TR-02102-4
+sets for p in the DH group exchange, and x/crypto checks only an upper
+bound (`parseRSA`, `ssh/keys.go`). A shorter host key is an error when
+the lane is parsed; a shorter key of the agent is not offered. Serves
+DR1.
+
+**The enums and their lists.** `contract/endpoint/algorithms.cue` holds
+the SSH part of D8: the enums `#SSHKeyExchange`, `#SSHCipher`, `#SSHMAC`
+and `#SSHSignatureAlgorithm`, each derived from its ordered list. The
+last one is the host key list of D1 in both of its roles. genenums emits
+one function per list, which returns a new slice.
+
+**The keys of the front.** The front holds a key of every type of D4,
+Ed25519 and P-256 included, and strike generates them only for a lane
+with an SSH peer. DR12 holds where strike picks the curve, which is the
+mediator alone. At the front the client in the container picks among the
+keys, and DR3 goes first.
+
+**A4 is outdated.** OpenSSH 10.6 of 2026-10-06 enables
+`ssh-mldsa44-ed25519`, and the Debian package 1:10.6p1-1 generates a
+host key of this type by default. A common server can therefore offer a
+host key of tier 1, against what A4 and the Consequences say. The names
+`ssh-mldsa-44`, `ssh-mldsa-65` and `ssh-mldsa-87` still follow a draft.
+
+**Consequences.**
+
+- An RSA key of the agent no longer works at a server that sends no
+  `server-sig-algs`, and at no server when it has fewer than 3000 bits.
+- A lane that declares an RSA host key with fewer than 3000 bits is
+  rejected.
+- A lane without an SSH peer generates no host keys for the front.
+
+**Revisit when**, in addition: an operator needs a security key (`sk-`)
+at a peer.
+
+**Supersedes, in this record:**
+
+- In Status, "strike as client and as server" is read as "opened by
+  strike or accepted from a step container".
+- In Considered Options, "For the sides where strike is the server (D9)"
+  is read as "For the connections strike accepts from a step container
+  (D9)".
+- In D5, "The declaration applies to every SSH and TLS connection of the
+  lane. As a client: the upstreams" is read as "The declaration applies
+  to every SSH and TLS connection strike opens for the lane: the
+  upstreams", and "As a server: the SSH front and the TLS mediator
+  toward the container (D9)." as "It applies as well to every connection
+  the SSH front and the TLS mediator accept from a step container (D9)."
+- The title of D9, "Server sides", is read as "Connections from step
+  containers".
+- In Confirmation, C-006 and C-007 are read as above.
+
+Sources: x/crypto v0.61.0 (`ssh/client_auth.go`, `ssh/handshake.go`,
+`ssh/keys.go`); RFC 4253 section 7.1; BSI TR-02102-4, version 2020-01,
+section 3.7: https://epflicht.ulb.uni-bonn.de/download/pdf/594095;
+OpenSSH 10.6 release notes: https://www.openssh.org/txt/release-10.6;
+Debian bug 1142934: https://bugs.debian.org/1142934.

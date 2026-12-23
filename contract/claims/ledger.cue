@@ -62,7 +62,7 @@ ledger: claims: {
 		evidence:   [{test: "tools/lintdoc.TestCheckClaimsRetired"}]
 	}
 	"C-006": {
-		statement:   "Every SSH connection of a lane, strike as client or as server, offers exactly the admitted values of each list, in the order of the contract."
+		statement:   "Every SSH connection strike opens to a peer offers exactly the admitted values of each list, in the order of the contract, with the host key list narrowed to the types of the declared keys of the peer. The SSH front accepts from a step container only the admitted values."
 		sources:     ["ADR-062 D1", "ADR-062 D4", "ADR-062 D5", "ADR-062 D9"]
 		principles:  ["Peers are declared", "Restricted by default, relaxed only with reason"]
 		adrs:        ["ADR-062", "ADR-038"]
@@ -72,7 +72,7 @@ ledger: claims: {
 		roadmap:     ["item-0002"]
 	}
 	"C-007": {
-		statement:   "Every TLS connection of a lane, strike as client or as server, completes only with a negotiated suite and group in the admitted sets."
+		statement:   "Every TLS connection strike opens for a lane, and every TLS connection the mediator accepts from a step container, completes only with a negotiated suite and group in the admitted sets."
 		sources:     ["ADR-062 D2", "ADR-062 D5", "ADR-062 D7", "ADR-062 D9"]
 		principles:  ["Peers are declared", "Enforcement is structural, not discretionary"]
 		adrs:        ["ADR-062", "ADR-032"]
