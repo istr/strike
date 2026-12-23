@@ -128,7 +128,9 @@ make generate     # go generate ./contract, which runs:
                   #     output, provenance, record, attest
                   #   tools/genenums: rewrite contract/ imports to internal/,
                   #     move cue_types_gen.go to its internal home, recover
-                  #     the enum constants gengotypes drops
+                  #     the enum constants gengotypes drops, and emit every
+                  #     ordered list -- a regular field that carries
+                  #     @go(Name,type=[]Type) -- as a function that returns it
 ```
 
 The generated `internal/*/*.gen.go` files are gitignored, so acceptance greps
