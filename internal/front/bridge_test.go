@@ -179,12 +179,18 @@ func (s *testUpstreamSSH) port() uint16 {
 }
 
 func (s *testUpstreamSSH) hostKeyLine() string {
-	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(s.hostKey.PublicKey())))
+	return keyLine(s.hostKey.PublicKey())
+}
+
+// keyLine returns pub as a known_hosts line without the host.
+func keyLine(pub ssh.PublicKey) string {
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
 }
 
 // startTestAgent starts an in-process SSH agent on a Unix socket, loads the
-// given private key, and returns the socket path for the capsule.
-func startTestAgent(t *testing.T, priv ed25519.PrivateKey) string {
+// given private keys in their order, and returns the socket path for the
+// capsule.
+func startTestAgent(t *testing.T, keys ...any) string {
 	t.Helper()
 	sockPath := t.TempDir() + "/agent.sock"
 	var lc net.ListenConfig
@@ -198,8 +204,10 @@ func startTestAgent(t *testing.T, priv ed25519.PrivateKey) string {
 		}
 	})
 	keyring := agent.NewKeyring()
-	if addErr := keyring.Add(agent.AddedKey{PrivateKey: priv}); addErr != nil {
-		t.Fatal(addErr)
+	for _, key := range keys {
+		if addErr := keyring.Add(agent.AddedKey{PrivateKey: key}); addErr != nil {
+			t.Fatal(addErr)
+		}
 	}
 	go func() {
 		for {

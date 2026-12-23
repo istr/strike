@@ -22,11 +22,11 @@ import (
 )
 
 // testPeer is what a capsule needs to reach an SSH peer: its port on the
-// loopback, its pinned host key, and the agent socket.
+// loopback, its pinned host keys, and the agent socket.
 type testPeer struct {
-	hostKeyLine string
-	agentSock   string
-	port        uint16
+	agentSock    string
+	hostKeyLines []string
+	port         uint16
 }
 
 // testBridge is a started front with one capsule that declares one SSH peer.
@@ -47,7 +47,7 @@ func startTestBridge(ctx context.Context, t *testing.T, peer testPeer) testBridg
 	t.Cleanup(func() { testutil.CloseLog(t, f, "front") })
 	targets := []capsule.SSHTarget{{
 		Host:     "upstream.test",
-		HostKeys: []string{peer.hostKeyLine},
+		HostKeys: peer.hostKeyLines,
 		Port:     peer.port,
 	}}
 	caps, err := capsule.New("bridge-step", nil, targets, 40000, peer.agentSock, bridgeTestCA(t), loopbackDialer(t))
@@ -161,9 +161,9 @@ func startUpstreamPeer(t *testing.T, run func(channel ssh.Channel, cmd string)) 
 	upstream := startTestUpstreamSSH(t, clientPub, run)
 	t.Cleanup(func() { testutil.CloseLog(t, upstream.listener, "upstream listener") })
 	return testPeer{
-		hostKeyLine: upstream.hostKeyLine(),
-		agentSock:   startTestAgent(t, clientPriv),
-		port:        upstream.port(),
+		hostKeyLines: []string{upstream.hostKeyLine()},
+		agentSock:    startTestAgent(t, clientPriv),
+		port:         upstream.port(),
 	}
 }
 
@@ -274,9 +274,9 @@ func TestBridge_ContextEndsBridge(t *testing.T) {
 				hostKey, clientPriv := testClientKey(t)
 				l := startStalledListener(t, "tcp", "127.0.0.1:0", reached)
 				return testPeer{
-					hostKeyLine: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(hostKey))),
-					agentSock:   startTestAgent(t, clientPriv),
-					port:        netip.MustParseAddrPort(l.Addr().String()).Port(),
+					hostKeyLines: []string{keyLine(hostKey)},
+					agentSock:    startTestAgent(t, clientPriv),
+					port:         netip.MustParseAddrPort(l.Addr().String()).Port(),
 				}
 			},
 		},
@@ -332,8 +332,8 @@ func TestBridge_ContextEndsBridge(t *testing.T) {
 
 // TestBridge_RecordsCommandAndAlgorithms asserts that the peer receives the
 // rendered command and that the record carries it with the algorithms the
-// connection negotiated. The default ciphers are AEAD ciphers, which negotiate
-// no MAC, so none is in the serialized record.
+// connection negotiated. The first cipher strike offers is an AEAD cipher,
+// which negotiates no MAC, so none is in the serialized record.
 func TestBridge_RecordsCommandAndAlgorithms(t *testing.T) {
 	const command = "git-receive-pack 'group/a repo.git'"
 	peer := startUpstreamPeer(t, func(channel ssh.Channel, cmd string) {

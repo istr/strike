@@ -275,9 +275,9 @@ func TestConnection_EndCancelsTheDial(t *testing.T) {
 	hostKey, clientPriv := testClientKey(t)
 	l := startStalledListener(t, "tcp", "127.0.0.1:0", reached)
 	bridge := startTestBridge(context.Background(), t, testPeer{
-		hostKeyLine: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(hostKey))),
-		agentSock:   startTestAgent(t, clientPriv),
-		port:        netip.MustParseAddrPort(l.Addr().String()).Port(),
+		hostKeyLines: []string{keyLine(hostKey)},
+		agentSock:    startTestAgent(t, clientPriv),
+		port:         netip.MustParseAddrPort(l.Addr().String()).Port(),
 	})
 	conn := bridge.dial(t)
 	bridge.startCommandOn(t, conn, "git-upload-pack 'repo'")

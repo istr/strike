@@ -81,7 +81,7 @@ func TestHostKeyParse(t *testing.T) {
 		{name: "ssh-mldsa-87", key: endpoint.HostKey{KeyType: endpoint.HostKeyTypeSshMldsa87, Key: mldsaBody(t, mldsa.MLDSA87())}},
 		{name: "ssh-mldsa44-ed25519", key: endpoint.HostKey{KeyType: endpoint.HostKeyTypeSshMldsa44Ed25519, Key: sshBody(t, composite.Public())}},
 		{name: "ssh-rsa", key: endpoint.HostKey{KeyType: endpoint.HostKeyTypeSshRsa, Key: rsaBody(t, 3072)}},
-		{name: "ssh-rsa too short", wantErr: "RSA host key has 2048 bits", key: endpoint.HostKey{KeyType: endpoint.HostKeyTypeSshRsa, Key: rsaBody(t, 2048)}},
+		{name: "ssh-rsa too short", wantErr: "RSA key has 2048 bits", key: endpoint.HostKey{KeyType: endpoint.HostKeyTypeSshRsa, Key: rsaBody(t, 2048)}},
 		{name: "type differs", wantErr: "carries type", key: endpoint.HostKey{KeyType: endpoint.HostKeyTypeSshRsa, Key: ed}},
 		{name: "not an SSH key", wantErr: "not an SSH public key", key: endpoint.HostKey{KeyType: endpoint.HostKeyTypeSshEd25519, Key: "AAAA"}},
 		{name: "not base64", wantErr: "not standard base64", key: endpoint.HostKey{KeyType: endpoint.HostKeyTypeSshEd25519, Key: "AAA"}},

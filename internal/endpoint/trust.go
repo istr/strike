@@ -16,7 +16,8 @@ import (
 	"github.com/istr/strike/internal/primitive"
 )
 
-// minRSABits is the least size of an RSA host key (ADR-062, amendment
+// minRSABits is the least size of an RSA key in SSH, the host key of a peer and
+// the key strike authenticates itself with alike (ADR-062, amendment
 // 2026-12-23).
 const minRSABits = 3000
 
@@ -69,11 +70,22 @@ func (k HostKey) Parse() (ssh.PublicKey, error) {
 	if pub.Type() != string(k.KeyType) {
 		return nil, fmt.Errorf("endpoint: host key carries type %q, keyType declares %q", pub.Type(), k.KeyType)
 	}
-	if wrapped, ok := pub.(ssh.CryptoPublicKey); ok {
-		key, isRSA := wrapped.CryptoPublicKey().(*rsa.PublicKey)
-		if isRSA && key.N.BitLen() < minRSABits {
-			return nil, fmt.Errorf("endpoint: RSA host key has %d bits, want at least %d", key.N.BitLen(), minRSABits)
-		}
+	if sizeErr := CheckRSASize(pub); sizeErr != nil {
+		return nil, sizeErr
 	}
 	return pub, nil
+}
+
+// CheckRSASize rejects an RSA key with fewer than minRSABits and accepts every
+// other key. x/crypto bounds the size of an RSA key only from above.
+func CheckRSASize(pub ssh.PublicKey) error {
+	wrapped, ok := pub.(ssh.CryptoPublicKey)
+	if !ok {
+		return nil
+	}
+	key, ok := wrapped.CryptoPublicKey().(*rsa.PublicKey)
+	if ok && key.N.BitLen() < minRSABits {
+		return fmt.Errorf("endpoint: RSA key has %d bits, want at least %d", key.N.BitLen(), minRSABits)
+	}
+	return nil
 }

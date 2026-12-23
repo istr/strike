@@ -531,8 +531,9 @@ func (c *NetworkCapsule) dialPeer(ctx context.Context, k int, cmd GitCommand) (*
 
 // connectPeer resolves the SSH peer with index k, dials it, and completes the
 // SSH handshake against its pinned host keys with the identities of the host
-// ssh-agent. It fills rec with what it observes. The agent is needed for the
-// handshake alone and is released on return.
+// ssh-agent, as peerClientConfig admits them. It fills rec with what it
+// observes. The agent is needed for the handshake alone and is released on
+// return.
 //
 // No packet is sent for a command that does not survive its own rendering:
 // what reaches the peer is what the grammar admits, whoever built cmd.
@@ -559,6 +560,11 @@ func (c *NetworkCapsule) connectPeer(ctx context.Context, k int, cmd GitCommand,
 		return nil, fmt.Errorf("capsule: agent dial: %w", err)
 	}
 	defer closer.Warn(agentConn, "capsule agent conn")
+	var hostKey ssh.PublicKey
+	config, err := peerClientConfig(c.sshPins[k], agent.NewClient(agentConn).Signers, &hostKey)
+	if err != nil {
+		return nil, err
+	}
 	conn, err := transport.DialTCP(ctx, dst)
 	if err != nil {
 		return nil, fmt.Errorf("capsule: upstream dial: %w", err)
@@ -571,12 +577,7 @@ func (c *NetworkCapsule) connectPeer(ctx context.Context, k int, cmd GitCommand,
 	})
 	defer stop()
 
-	var hostKey ssh.PublicKey
-	sshConn, chans, reqs, err := ssh.NewClientConn(conn, dst.String(), &ssh.ClientConfig{
-		User:            "git",
-		Auth:            []ssh.AuthMethod{ssh.PublicKeysCallback(agent.NewClient(agentConn).Signers)},
-		HostKeyCallback: pinnedHostKey(c.sshPins[k], &hostKey),
-	})
+	sshConn, chans, reqs, err := ssh.NewClientConn(conn, dst.String(), config)
 	if err != nil {
 		// NewClientConn has closed conn.
 		return nil, fmt.Errorf("capsule: upstream handshake: %w", err)

@@ -10,15 +10,6 @@ import (
 	"github.com/istr/strike/internal/endpoint"
 )
 
-// texts returns the values of list as x/crypto takes them.
-func texts[T ~string](list []T) []string {
-	out := make([]string, len(list))
-	for i, v := range list {
-		out[i] = string(v)
-	}
-	return out
-}
-
 // TestSSHOrder checks every list of SSH algorithms against the tiers of ADR-062
 // D1, written out here apart from the contract, and against what x/crypto
 // implements. x/crypto counts hmac-sha1 among its supported algorithms, so
@@ -39,7 +30,7 @@ func TestSSHOrder(t *testing.T) {
 	}{
 		{
 			name: "key exchange",
-			got:  texts(endpoint.SSHKeyExchangeOrder()),
+			got:  endpoint.WireNames(endpoint.SSHKeyExchangeOrder()),
 			tiers: [][]string{
 				{"mlkem768x25519-sha256"},
 				{"ecdh-sha2-nistp521", "ecdh-sha2-nistp384", "diffie-hellman-group16-sha512", "ecdh-sha2-nistp256"},
@@ -50,7 +41,7 @@ func TestSSHOrder(t *testing.T) {
 		},
 		{
 			name: "cipher",
-			got:  texts(endpoint.SSHCipherOrder()),
+			got:  endpoint.WireNames(endpoint.SSHCipherOrder()),
 			tiers: [][]string{
 				{},
 				{"aes256-gcm@openssh.com", "aes128-gcm@openssh.com", "aes256-ctr", "aes192-ctr", "aes128-ctr"},
@@ -61,7 +52,7 @@ func TestSSHOrder(t *testing.T) {
 		},
 		{
 			name: "MAC",
-			got:  texts(endpoint.SSHMACOrder()),
+			got:  endpoint.WireNames(endpoint.SSHMACOrder()),
 			tiers: [][]string{
 				{},
 				{"hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com", "hmac-sha2-512", "hmac-sha2-256"},
@@ -72,14 +63,14 @@ func TestSSHOrder(t *testing.T) {
 		},
 		{
 			name:      "signature algorithm of a host key",
-			got:       texts(endpoint.SSHSignatureAlgorithmOrder()),
+			got:       endpoint.WireNames(endpoint.SSHSignatureAlgorithmOrder()),
 			tiers:     signature,
 			supported: supported.HostKeys,
 			insecure:  insecure.HostKeys,
 		},
 		{
 			name:      "signature algorithm of a client key",
-			got:       texts(endpoint.SSHSignatureAlgorithmOrder()),
+			got:       endpoint.WireNames(endpoint.SSHSignatureAlgorithmOrder()),
 			tiers:     signature,
 			supported: supported.PublicKeyAuths,
 			insecure:  insecure.PublicKeyAuths,
@@ -113,5 +104,51 @@ func TestSSHOrderIsCopied(t *testing.T) {
 	list[0] = "changed"
 	if got := endpoint.SSHCipherOrder()[0]; got != want {
 		t.Errorf("first cipher after a change to another copy = %q, want %q", got, want)
+	}
+}
+
+// TestSSHSignatureAlgorithm_KeyType checks the key type of every admitted
+// algorithm.
+func TestSSHSignatureAlgorithm_KeyType(t *testing.T) {
+	want := map[endpoint.SSHSignatureAlgorithm]endpoint.HostKeyType{
+		endpoint.SSHSignatureAlgorithmSshMldsa87:        endpoint.HostKeyTypeSshMldsa87,
+		endpoint.SSHSignatureAlgorithmSshMldsa65:        endpoint.HostKeyTypeSshMldsa65,
+		endpoint.SSHSignatureAlgorithmSshMldsa44Ed25519: endpoint.HostKeyTypeSshMldsa44Ed25519,
+		endpoint.SSHSignatureAlgorithmSshMldsa44:        endpoint.HostKeyTypeSshMldsa44,
+		endpoint.SSHSignatureAlgorithmEcdsaSha2Nistp521: endpoint.HostKeyTypeEcdsaSha2Nistp521,
+		endpoint.SSHSignatureAlgorithmEcdsaSha2Nistp384: endpoint.HostKeyTypeEcdsaSha2Nistp384,
+		endpoint.SSHSignatureAlgorithmEcdsaSha2Nistp256: endpoint.HostKeyTypeEcdsaSha2Nistp256,
+		endpoint.SSHSignatureAlgorithmSshEd25519:        endpoint.HostKeyTypeSshEd25519,
+		endpoint.SSHSignatureAlgorithmRsaSha2512:        endpoint.HostKeyTypeSshRsa,
+		endpoint.SSHSignatureAlgorithmRsaSha2256:        endpoint.HostKeyTypeSshRsa,
+	}
+	for _, algo := range endpoint.SSHSignatureAlgorithmOrder() {
+		if got := algo.KeyType(); got != want[algo] {
+			t.Errorf("%s.KeyType() = %q, want %q", algo, got, want[algo])
+		}
+	}
+}
+
+func TestSSHSignatureAlgorithmsOf(t *testing.T) {
+	tests := []struct {
+		name  string
+		types []endpoint.HostKeyType
+		want  []string
+	}{
+		{name: "none"},
+		{name: "a type outside the contract", types: []endpoint.HostKeyType{"ssh-dss"}},
+		{name: "RSA", types: []endpoint.HostKeyType{endpoint.HostKeyTypeSshRsa}, want: []string{"rsa-sha2-512", "rsa-sha2-256"}},
+		{
+			name:  "the order of the contract, not of the types",
+			types: []endpoint.HostKeyType{endpoint.HostKeyTypeSshRsa, endpoint.HostKeyTypeSshEd25519, endpoint.HostKeyTypeEcdsaSha2Nistp384},
+			want:  []string{"ecdsa-sha2-nistp384", "ssh-ed25519", "rsa-sha2-512", "rsa-sha2-256"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := endpoint.SSHSignatureAlgorithmsOf(tc.types...); !slices.Equal(got, tc.want) {
+				t.Errorf("SSHSignatureAlgorithmsOf(%q) = %q, want %q", tc.types, got, tc.want)
+			}
+		})
 	}
 }
