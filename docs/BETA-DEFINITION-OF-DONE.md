@@ -427,3 +427,23 @@ column above is the snapshot at ratification.
 >    `git rev-parse <commit>:contract/attest` against that commit's tree.
 >    Every later change to `contract/attest` is the beta-blocking
 >    ratification event the declaration describes.
+
+> **2026-12-23, riding
+> [ADR-062](ADR-062-ssh-and-tls-algorithm-policy.md):**
+>
+> 1. The commit that carries this amendment is a freeze event of
+>    item-0002, ratified through its instruction. `endpoint.#HostKeyType`
+>    gains `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `ssh-mldsa-44`,
+>    `ssh-mldsa-65`, `ssh-mldsa-87` and `ssh-mldsa44-ed25519` (ADR-062
+>    D4). It reaches the attest wire through the observed SSH identity,
+>    whose `hostKeyType` it types, and through `endpoint.#HostKey`. Every
+>    statement that was valid stays valid, and no signed golden needs a
+>    re-baseline.
+> 2. The file tree of `contract/attest` does not change. The comparison
+>    the freeze declaration names does not see the widening, because it
+>    compares `contract/attest` alone; that gap is owned by item-0193.
+> 3. The frozen baseline is `contract/attest` as of the commit that
+>    carries this amendment. A verifier of the freeze declaration compares
+>    `git rev-parse <commit>:contract/attest` against that commit's tree.
+>    Every later change to `contract/attest` is the beta-blocking
+>    ratification event the declaration describes.

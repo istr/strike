@@ -6,6 +6,7 @@
 package endpoint
 
 import (
+	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
 	"fmt"
@@ -14,6 +15,10 @@ import (
 
 	"github.com/istr/strike/internal/primitive"
 )
+
+// minRSABits is the least size of an RSA host key (ADR-062, amendment
+// 2026-12-23).
+const minRSABits = 3000
 
 // Parse decodes the anchor into an X.509 certificate. Base64 and DER are
 // decoded here and nowhere else, so the leaf comparison in transport and the
@@ -49,9 +54,9 @@ func (k HostKey) KnownHostsLine() string {
 }
 
 // Parse decodes the host key into an SSH public key and checks that the type
-// its blob carries is the declared keyType. Base64 and the SSH wire form are
-// decoded here, at the lane parse, as Certificate.Parse decodes a TLS anchor
-// (ADR-038, amendment 2026-12-20).
+// its blob carries is the declared keyType, and that an RSA key has at least
+// minRSABits. Base64 and the SSH wire form are decoded here, at the lane parse,
+// as Certificate.Parse decodes a TLS anchor (ADR-038, amendment 2026-12-20).
 func (k HostKey) Parse() (ssh.PublicKey, error) {
 	blob, err := base64.StdEncoding.DecodeString(k.Key.String())
 	if err != nil {
@@ -63,6 +68,12 @@ func (k HostKey) Parse() (ssh.PublicKey, error) {
 	}
 	if pub.Type() != string(k.KeyType) {
 		return nil, fmt.Errorf("endpoint: host key carries type %q, keyType declares %q", pub.Type(), k.KeyType)
+	}
+	if wrapped, ok := pub.(ssh.CryptoPublicKey); ok {
+		key, isRSA := wrapped.CryptoPublicKey().(*rsa.PublicKey)
+		if isRSA && key.N.BitLen() < minRSABits {
+			return nil, fmt.Errorf("endpoint: RSA host key has %d bits, want at least %d", key.N.BitLen(), minRSABits)
+		}
 	}
 	return pub, nil
 }

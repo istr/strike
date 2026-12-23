@@ -49,14 +49,14 @@ steps:
       - type: ssh
         host: git.example.com
         # The ECDSA and RSA keys are the public halves of the RFC 9500 test
-        # keys testECCP256 and testRSA2048.
+        # keys testECCP256 and testRSA4096.
         knownHosts:
           - keyType: ssh-ed25519
             key: AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
           - keyType: ecdsa-sha2-nistp256
             key: AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEIlSPiPt4L/teyjdERSxyoeVY+9b3O+XkjpMjLMRcWxbEzRDEy41bihcTnpSILImSVymTQl9BQZq36QpCpJQnI=
           - keyType: ssh-rsa
-            key: AAAAB3NzaC1yc2EAAAADAQABAAABAQCw+egZQ6eumJKq3hfKfED4dE/tL4FI5sjqont9ABVI+1GSqyi1bFBgsRjM0THllIdMbKmJtWwnKW8J+5OgNN8y6Xxv8JmM/Y5vQt2lis0fqXmG8UTz0VTWdlAXXmhUs6lSADvAaIe4RVrCsZ97L3ZQTryY7JRVcbB4khUN3Gp0yg+801SXzoFTTa+UGIRLE66jH51aa5VXu99hnv1OiH8tQrjdi8mH6uG/icq4XuIeNWMF32wHqIOOPvQcWV3M5D2vxJEj702Ku6k9OQXkAo17qRSEonWW4HtLbtmS8He1JNPc/n3dVUm+fM6NoDXPoLP7j55G9zKyqGtGAWXAj1MT
+            key: AAAAB3NzaC1yc2EAAAADAQABAAACAQCzi0lg5jvmqNuomoKXjvH2MkTlV32M9YYW1cpXWdScyNk2wziqPLmxEcFJfltRr2kvJhHmifdnVIDAsPTDZU9Dr4X+jIrXNOBCqK2gX9dlCOALoPdWw0Q7voM+p9EA1Ps2fuvWC9tkhnf8feuUJE2tGvju0cZYEsA+fHP381jpQbxmRY/3u5ekmpihGAfgLBo7mtM6VzrhgOH/QyrlWAzJyr+rYC8yW82gl+h7x6bXTjSofWCKQ/6y5P/x9LjnaGqYR121Gm69CBcqV0F3SSSLIVXIuQbg1UDoyyj0wArcn+R1ihrDZKs55OFVKJhURBU/7satTFNIsuOP9VD1+lgzl5M3MMgIgb8R7uj+OG1bUShJqYOZQ6vz2XIgdpe47CQRomGdVcoEIzxaLO3G8obYKdDoNyB7dlKaokSHISaNwBULt7B+czE6cT5YlbqvOt/6YDlYxWf4XPJbHYCid1ajDRpQoeRpjtqaEiuwqnpg980ibLEWXPz5yoMKYGzA+xSH8knl4McciGJsVxKAgd52wSOEttRItn8OcSOu73SohZYDdHVUg/KQp95mRl4ieysXMY+KSQUrAUX7ooN3K8KaW1gSrM7jq2KBcBnlSAfyiJcSt7jzA7pf4Uf5wvNDSrcDwdlGc0OCoKNT9ODLvqJqS78hzp61551HV9feAn8g5Q==
 
   - id: app
     pack:

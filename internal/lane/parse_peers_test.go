@@ -58,6 +58,7 @@ func TestParse_PeersReject(t *testing.T) {
 		{"invalid_ssh_invalid_key_type.yaml", "keyType"},
 		{"invalid_ssh_key_not_ssh_key.yaml", "not an SSH public key"},
 		{"invalid_ssh_key_type_mismatch.yaml", "carries type"},
+		{"invalid_ssh_rsa_key_too_short.yaml", "RSA host key has 2048 bits"},
 		{"invalid_ssh_key_with_pem_armor.yaml", "key"},
 		{"invalid_ssh_hashed_known_hosts.yaml", "key"},
 	}
