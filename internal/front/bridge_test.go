@@ -256,7 +256,7 @@ func dialFrontSSH(t *testing.T, f *front.Front, token, cmd string) (string, stri
 	cfg := &ssh.ClientConfig{
 		User:            "test",
 		Auth:            []ssh.AuthMethod{},
-		HostKeyCallback: ssh.FixedHostKey(f.HostKeyPublic()),
+		HostKeyCallback: ssh.FixedHostKey(f.HostKeyPublic()[0]),
 	}
 	conn, dialErr := ssh.Dial("tcp", f.Addr().String(), cfg)
 	if dialErr != nil {
@@ -339,7 +339,7 @@ func TestBridge_EndToEnd(t *testing.T) {
 
 	agentSock := startTestAgent(t, clientPriv)
 
-	f, fErr := front.New(context.Background())
+	f, fErr := front.New(context.Background(), testHostKeys(t))
 	if fErr != nil {
 		t.Fatal(fErr)
 	}
@@ -418,7 +418,7 @@ func TestBridge_WrongToken_Refused(t *testing.T) {
 	})
 	agentSock := startTestAgent(t, clientPriv)
 
-	f, fErr := front.New(context.Background())
+	f, fErr := front.New(context.Background(), testHostKeys(t))
 	if fErr != nil {
 		t.Fatal(fErr)
 	}
@@ -446,7 +446,7 @@ func TestBridge_WrongToken_Refused(t *testing.T) {
 
 	cfg := &ssh.ClientConfig{
 		User:            "test",
-		HostKeyCallback: ssh.FixedHostKey(f.HostKeyPublic()),
+		HostKeyCallback: ssh.FixedHostKey(f.HostKeyPublic()[0]),
 	}
 	conn, dialErr := ssh.Dial("tcp", f.Addr().String(), cfg)
 	if dialErr != nil {
@@ -495,7 +495,7 @@ func TestBridge_InboundCloseUnblocksHandler(t *testing.T) {
 	})
 	agentSock := startTestAgent(t, clientPriv)
 
-	f, fErr := front.New(context.Background())
+	f, fErr := front.New(context.Background(), testHostKeys(t))
 	if fErr != nil {
 		t.Fatal(fErr)
 	}
@@ -524,7 +524,7 @@ func TestBridge_InboundCloseUnblocksHandler(t *testing.T) {
 	// Dial the front and run a bridge.
 	cfg := &ssh.ClientConfig{
 		User:            "test",
-		HostKeyCallback: ssh.FixedHostKey(f.HostKeyPublic()),
+		HostKeyCallback: ssh.FixedHostKey(f.HostKeyPublic()[0]),
 	}
 	conn, dialErr := ssh.Dial("tcp", f.Addr().String(), cfg)
 	if dialErr != nil {
@@ -588,7 +588,7 @@ func TestBridge_DisallowedCommand_Refused(t *testing.T) {
 	})
 	agentSock := startTestAgent(t, clientPriv)
 
-	f, fErr := front.New(context.Background())
+	f, fErr := front.New(context.Background(), testHostKeys(t))
 	if fErr != nil {
 		t.Fatal(fErr)
 	}
@@ -616,7 +616,7 @@ func TestBridge_DisallowedCommand_Refused(t *testing.T) {
 
 	cfg := &ssh.ClientConfig{
 		User:            "test",
-		HostKeyCallback: ssh.FixedHostKey(f.HostKeyPublic()),
+		HostKeyCallback: ssh.FixedHostKey(f.HostKeyPublic()[0]),
 	}
 	conn, dialErr := ssh.Dial("tcp", f.Addr().String(), cfg)
 	if dialErr != nil {

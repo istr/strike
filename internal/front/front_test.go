@@ -19,7 +19,7 @@ func isTimeout(err error) bool {
 }
 
 func TestNew_AddrLoopback(t *testing.T) {
-	f, err := front.New(context.Background())
+	f, err := front.New(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestNew_AddrLoopback(t *testing.T) {
 }
 
 func TestStart_FailsClosed(t *testing.T) {
-	f, err := front.New(context.Background())
+	f, err := front.New(context.Background(), testHostKeys(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestStart_FailsClosed(t *testing.T) {
 }
 
 func TestRegister_Lookup_RoundTrip(t *testing.T) {
-	f, err := front.New(context.Background())
+	f, err := front.New(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestRegister_Lookup_RoundTrip(t *testing.T) {
 }
 
 func TestLookup_Unknown_ReturnsFalse(t *testing.T) {
-	f, err := front.New(context.Background())
+	f, err := front.New(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestLookup_Unknown_ReturnsFalse(t *testing.T) {
 }
 
 func TestRegister_DuplicateToken_Errors(t *testing.T) {
-	f, err := front.New(context.Background())
+	f, err := front.New(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestRegister_DuplicateToken_Errors(t *testing.T) {
 }
 
 func TestRegister_EmptyToken_Errors(t *testing.T) {
-	f, err := front.New(context.Background())
+	f, err := front.New(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -158,7 +158,7 @@ func TestRegister_EmptyToken_Errors(t *testing.T) {
 }
 
 func TestRegister_NilCapsule_Errors(t *testing.T) {
-	f, err := front.New(context.Background())
+	f, err := front.New(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

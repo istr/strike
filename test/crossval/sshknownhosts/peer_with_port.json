@@ -5,10 +5,12 @@
     "content_base64": "W2dpdC5leGFtcGxlLmNvbV06MjIyMiBzc2gtZWQyNTUxOSBBQUFBQzNOemFDMWxaREkxTlRFNUFBQUFJR1ptWm1abVptWm1abVptWm1abVptWm1abVptWm1abVptWm1abVptWm1abQo="
   },
   "inputs": {
-    "front_key": {
-      "key": "AAAAC3NzaC1lZDI1NTE5AAAAIGZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZm",
-      "keyType": "ssh-ed25519"
-    },
+    "front_key": [
+      {
+        "key": "AAAAC3NzaC1lZDI1NTE5AAAAIGZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZm",
+        "keyType": "ssh-ed25519"
+      }
+    ],
     "peers": [
       {
         "host": "git.example.com:2222",

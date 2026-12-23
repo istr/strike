@@ -40,7 +40,7 @@ type testBridge struct {
 // starts the front with ctx, the context every bridge runs under.
 func startTestBridge(ctx context.Context, t *testing.T, peer testPeer) testBridge {
 	t.Helper()
-	f, err := front.New(context.Background())
+	f, err := front.New(context.Background(), testHostKeys(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func (b testBridge) dial(t *testing.T) *ssh.Client {
 	t.Helper()
 	conn, err := ssh.Dial("tcp", b.front.Addr().String(), &ssh.ClientConfig{
 		User:            "test",
-		HostKeyCallback: ssh.FixedHostKey(b.front.HostKeyPublic()),
+		HostKeyCallback: ssh.FixedHostKey(b.front.HostKeyPublic()[0]),
 	})
 	if err != nil {
 		t.Fatalf("dial front SSH: %v", err)

@@ -4,7 +4,6 @@ import (
 	"archive/tar"
 	"bytes"
 	"sort"
-	"strings"
 
 	"golang.org/x/crypto/ssh"
 
@@ -12,14 +11,15 @@ import (
 	"github.com/istr/strike/internal/endpoint"
 )
 
-// RenderKnownHosts renders the container's ssh_known_hosts: one line per
-// declared SSH peer host, all carrying the front's lane-wide synthetic host
-// key (ADR-038 D5). The container connects to the peer hostname, which DNS
-// points at the front; it validates the front's key here. The real peer's
-// host key is not in the container -- the capsule validates it when it dials
-// the peer. Output is byte-deterministic (hosts sorted). Returns nil when no
-// SSH peers are present. frontKey is the front's public host key.
-func RenderKnownHosts(peers []endpoint.Endpoint, frontKey ssh.PublicKey) []byte {
+// RenderKnownHosts renders the container's ssh_known_hosts: for every declared
+// SSH peer host, one line per lane-wide synthetic host key of the front
+// (ADR-038 D5, ADR-062 D9). The container connects to the peer hostname, which
+// DNS points at the front; it validates the key the front proves here. The real
+// peer's host key is not in the container -- the capsule validates it when it
+// dials the peer. Output is byte-deterministic: the hosts are sorted, and the
+// lines of a host follow frontKey, the front's public host keys, in its order.
+// Returns nil when no SSH peers are present.
+func RenderKnownHosts(peers []endpoint.Endpoint, frontKey []ssh.PublicKey) []byte {
 	var hosts []string
 	for _, p := range peers {
 		if sp, ok := p.(endpoint.SSH); ok {
@@ -30,24 +30,25 @@ func RenderKnownHosts(peers []endpoint.Endpoint, frontKey ssh.PublicKey) []byte 
 		return nil
 	}
 	sort.Strings(hosts)
-	keyLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(frontKey)))
 
 	var buf bytes.Buffer
 	for _, h := range hosts {
-		buf.WriteString(h)
-		buf.WriteByte(' ')
-		buf.WriteString(keyLine)
-		buf.WriteByte('\n')
+		for _, key := range frontKey {
+			buf.WriteString(h)
+			buf.WriteByte(' ')
+			// MarshalAuthorizedKey ends the line.
+			buf.Write(ssh.MarshalAuthorizedKey(key))
+		}
 	}
 	return buf.Bytes()
 }
 
 // SSHTrustContent returns the per-step SSH trust volume content: known_hosts
-// (carrying the front's synthetic host key for every SSH peer) and ssh_config
+// (carrying the front's synthetic host keys for every SSH peer) and ssh_config
 // (rendered by the step's capsule, which owns the per-peer capability
 // tokens). Returns nil when the step has no SSH peers; caps and frontKey may
 // be nil/zero in that case.
-func SSHTrustContent(peers []endpoint.Endpoint, caps *capsule.NetworkCapsule, frontKey ssh.PublicKey) (knownHosts, sshConfig []byte) {
+func SSHTrustContent(peers []endpoint.Endpoint, caps *capsule.NetworkCapsule, frontKey []ssh.PublicKey) (knownHosts, sshConfig []byte) {
 	kh := RenderKnownHosts(peers, frontKey)
 	if len(kh) == 0 {
 		return nil, nil

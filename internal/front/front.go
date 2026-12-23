@@ -14,8 +14,6 @@ package front
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"fmt"
 	"log"
 	"net"
@@ -26,15 +24,16 @@ import (
 
 	"github.com/istr/strike/internal/capsule"
 	"github.com/istr/strike/internal/closer"
+	"github.com/istr/strike/internal/endpoint"
 )
 
 // Front is strike's lane-run control-plane front. It is constructed once per
 // cmdRun, alongside the ephemeral CA, and closed at lane end.
 type Front struct {
-	hostKey  ssh.Signer
 	listener net.Listener
 	dispatch map[string]*capsule.NetworkCapsule
 	addr     netip.AddrPort
+	hostKeys []ssh.Signer
 }
 
 // New binds the front to a kernel-assigned host-loopback port and returns it
@@ -43,7 +42,11 @@ type Front struct {
 // configurable bind address is a later staging step (ADR-038 A1). The port is
 // kernel-assigned rather than a fixed constant so concurrent lane runs on one
 // host do not collide.
-func New(ctx context.Context) (*Front, error) {
+//
+// hostKeys are the keys the front proves itself with, one per type, as
+// GenerateHostKeys returns them. A lane without an ssh peer needs none; without
+// a host key every handshake fails.
+func New(ctx context.Context, hostKeys []ssh.Signer) (*Front, error) {
 	var lc net.ListenConfig
 	l, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -54,21 +57,11 @@ func New(ctx context.Context) (*Front, error) {
 		closer.Warn(l, "front listener")
 		return nil, fmt.Errorf("front: listener address is %T, want *net.TCPAddr", l.Addr())
 	}
-	_, priv, keyErr := ed25519.GenerateKey(rand.Reader)
-	if keyErr != nil {
-		closer.Warn(l, "front listener")
-		return nil, fmt.Errorf("front: host key: %w", keyErr)
-	}
-	signer, sErr := ssh.NewSignerFromKey(priv)
-	if sErr != nil {
-		closer.Warn(l, "front listener")
-		return nil, fmt.Errorf("front: host signer: %w", sErr)
-	}
 	f := &Front{
 		addr:     tcpAddr.AddrPort(),
 		listener: l,
 		dispatch: map[string]*capsule.NetworkCapsule{},
-		hostKey:  signer,
+		hostKeys: hostKeys,
 	}
 	return f, nil
 }
@@ -122,19 +115,29 @@ func (f *Front) Lookup(token string) (*capsule.NetworkCapsule, bool) {
 	return c, ok
 }
 
-// HostKeyPublic returns the front's synthetic SSH host key's public half,
-// which seeds the container's known_hosts entry for the front.
-func (f *Front) HostKeyPublic() ssh.PublicKey {
-	return f.hostKey.PublicKey()
+// HostKeyPublic returns the public halves of the front's synthetic SSH host
+// keys, which seed the container's known_hosts entries for the front.
+func (f *Front) HostKeyPublic() []ssh.PublicKey {
+	public := make([]ssh.PublicKey, len(f.hostKeys))
+	for i, key := range f.hostKeys {
+		public[i] = key.PublicKey()
+	}
+	return public
 }
 
 // serve accepts container-facing SSH connections and handles each in a
-// goroutine of its own, with the synthetic host key and none auth (ADR-038
-// D5). The front never dials the peer; the capsule does. The loop ends when
-// Close closes the listener.
+// goroutine of its own, with the synthetic host keys, none auth (ADR-038 D5),
+// and the algorithms of the contract alone (ADR-062 D9). The front never dials
+// the peer; the capsule does. The loop ends when Close closes the listener.
 func (f *Front) serve(ctx context.Context) {
-	cfg := &ssh.ServerConfig{NoClientAuth: true}
-	cfg.AddHostKey(f.hostKey)
+	cfg := &ssh.ServerConfig{
+		Config:                  endpoint.SSHTransportConfig(),
+		PublicKeyAuthAlgorithms: endpoint.WireNames(endpoint.SSHSignatureAlgorithmOrder()),
+		NoClientAuth:            true,
+	}
+	for _, key := range f.hostKeys {
+		cfg.AddHostKey(key)
+	}
 	for {
 		conn, err := f.listener.Accept()
 		if err != nil {

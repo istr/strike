@@ -1,0 +1,41 @@
+{
+  "boundary": "RenderKnownHosts",
+  "description": "two front keys render two lines per host, in the order the keys are given",
+  "expected": {
+    "content_base64": "YWxwaGEuZXhhbXBsZSBzc2gtZWQyNTUxOSBBQUFBQzNOemFDMWxaREkxTlRFNUFBQUFJR1ptWm1abVptWm1abVptWm1abVptWm1abVptWm1abVptWm1abVptWm1abQphbHBoYS5leGFtcGxlIGVjZHNhLXNoYTItbmlzdHAyNTYgQUFBQUUyVmpaSE5oTFhOb1lUSXRibWx6ZEhBeU5UWUFBQUFJYm1semRIQXlOVFlBQUFCQkJFSWxTUGlQdDRML3RleWpkRVJTeHlvZVZZKzliM08rWGtqcE1qTE1SY1d4YkV6UkRFeTQxYmloY1RucFNJTEltU1Z5bVRRbDlCUVpxMzZRcENwSlFuST0KemV0YS5leGFtcGxlIHNzaC1lZDI1NTE5IEFBQUFDM056YUMxbFpESTFOVEU1QUFBQUlHWm1abVptWm1abVptWm1abVptWm1abVptWm1abVptWm1abVptWm1abVptCnpldGEuZXhhbXBsZSBlY2RzYS1zaGEyLW5pc3RwMjU2IEFBQUFFMlZqWkhOaExYTm9ZVEl0Ym1semRIQXlOVFlBQUFBSWJtbHpkSEF5TlRZQUFBQkJCRUlsU1BpUHQ0TC90ZXlqZEVSU3h5b2VWWSs5YjNPK1hranBNakxNUmNXeGJFelJERXk0MWJpaGNUbnBTSUxJbVNWeW1UUWw5QlFacTM2UXBDcEpRbkk9Cg=="
+  },
+  "inputs": {
+    "front_key": [
+      {
+        "key": "AAAAC3NzaC1lZDI1NTE5AAAAIGZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZm",
+        "keyType": "ssh-ed25519"
+      },
+      {
+        "key": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEIlSPiPt4L/teyjdERSxyoeVY+9b3O+XkjpMjLMRcWxbEzRDEy41bihcTnpSILImSVymTQl9BQZq36QpCpJQnI=",
+        "keyType": "ecdsa-sha2-nistp256"
+      }
+    ],
+    "peers": [
+      {
+        "host": "zeta.example",
+        "knownHosts": [
+          {
+            "key": "AAAAC3NzaC1lZDI1NTE5AAAAIHp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6",
+            "keyType": "ssh-ed25519"
+          }
+        ],
+        "type": "ssh"
+      },
+      {
+        "host": "alpha.example",
+        "knownHosts": [
+          {
+            "key": "AAAAC3NzaC1lZDI1NTE5AAAAIGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh",
+            "keyType": "ssh-ed25519"
+          }
+        ],
+        "type": "ssh"
+      }
+    ]
+  }
+}

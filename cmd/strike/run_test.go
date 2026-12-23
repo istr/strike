@@ -27,7 +27,7 @@ const (
 func newTestRC(t *testing.T, engine *mockEngine) *runContext {
 	t.Helper()
 	dir := t.TempDir()
-	ft, ftErr := front.New(context.Background())
+	ft, ftErr := front.New(context.Background(), nil)
 	if ftErr != nil {
 		t.Fatalf("front.New: %v", ftErr)
 	}

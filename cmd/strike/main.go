@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/istr/strike/internal/capsule"
 	"github.com/istr/strike/internal/clock"
 	"github.com/istr/strike/internal/closer"
@@ -223,7 +225,8 @@ func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDat
 	}
 	defer caCleanup()
 
-	ft, frontCleanup, frontErr := initFront(ctx)
+	// readCredentials returns an agent socket for a lane with an ssh peer alone.
+	ft, frontCleanup, frontErr := initFront(ctx, agentSock != "")
 	if frontErr != nil {
 		return frontErr
 	}
@@ -376,12 +379,20 @@ func initLaneCA(p *lane.Lane) (*transport.EphemeralCA, func(), error) {
 	return ca, func() { closer.Warn(c, "ephemeral CA") }, nil
 }
 
-// initFront starts the lane-run control-plane front (ADR-038 D2) on a host-
-// loopback listener. In this skeleton the front owns only its listener and
-// lifecycle; it does not yet terminate SSH or route by token (ADR-038, the
-// terminating SSH server and token routing). The returned cleanup closes it.
-func initFront(ctx context.Context) (*front.Front, func(), error) {
-	ft, ftErr := front.New(ctx)
+// initFront binds the lane-run control-plane front (ADR-038 D2) to a host-
+// loopback listener; it accepts connections once the caller starts it. Its host
+// keys are generated only for a lane with an ssh peer (ADR-062, amendment
+// 2026-12-23): without one no step container connects to it. The returned
+// cleanup closes it.
+func initFront(ctx context.Context, sshPeer bool) (*front.Front, func(), error) {
+	var hostKeys []ssh.Signer
+	if sshPeer {
+		var keyErr error
+		if hostKeys, keyErr = front.GenerateHostKeys(); keyErr != nil {
+			return nil, nil, keyErr
+		}
+	}
+	ft, ftErr := front.New(ctx, hostKeys)
 	if ftErr != nil {
 		return nil, nil, fmt.Errorf("front: %w", ftErr)
 	}

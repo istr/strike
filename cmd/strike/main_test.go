@@ -140,3 +140,28 @@ func TestReadCredentialsReadsTheAgentSocketOfAnSSHLane(t *testing.T) {
 		})
 	}
 }
+
+// TestInitFront asserts that the front of a lane without an ssh peer has no
+// host key, and that the front of a lane with one has a key of every type.
+func TestInitFront(t *testing.T) {
+	tests := []struct {
+		name    string
+		want    int
+		sshPeer bool
+	}{
+		{name: "without an ssh peer"},
+		{name: "with an ssh peer", sshPeer: true, want: 9},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ft, cleanup, err := initFront(context.Background(), tt.sshPeer)
+			if err != nil {
+				t.Fatalf("initFront: %v", err)
+			}
+			defer cleanup()
+			if got := len(ft.HostKeyPublic()); got != tt.want {
+				t.Errorf("host keys = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

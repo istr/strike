@@ -166,11 +166,12 @@ import (
 	boundary!:   "RenderKnownHosts"
 	description: string & !=""
 	inputs: {
-		// The front's lane-wide synthetic host key. Every rendered line carries
-		// this key and never the peer's own declared key (ADR-038), so the
-		// output is undefined without it and it is an input to the boundary
-		// rather than a property of the harness.
-		front_key: endpoint.#HostKey
+		// The front's lane-wide synthetic host keys. Every host is rendered on
+		// one line per key, in the order of this list, and never with the peer's
+		// own declared key (ADR-038), so the output is undefined without them
+		// and they are an input to the boundary rather than a property of the
+		// harness.
+		front_key: [endpoint.#HostKey, ...endpoint.#HostKey]
 		peers?:    [endpoint.#Endpoint, ...endpoint.#Endpoint]
 	}
 	// expected is absent for a peer set with no ssh peer: the boundary then

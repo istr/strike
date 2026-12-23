@@ -25,8 +25,8 @@ import (
 )
 
 // testFrontKey generates an ephemeral ed25519 SSH public key for use as
-// the front's synthetic host key in tests.
-func testFrontKey(t *testing.T) gossh.PublicKey {
+// the front's one synthetic host key in tests.
+func testFrontKey(t *testing.T) []gossh.PublicKey {
 	t.Helper()
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -36,7 +36,7 @@ func testFrontKey(t *testing.T) gossh.PublicKey {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pub
+	return []gossh.PublicKey{pub}
 }
 
 func TestRenderKnownHosts_nil_peers(t *testing.T) {
@@ -72,7 +72,7 @@ func TestRenderKnownHosts_single_peer(t *testing.T) {
 		},
 	}
 	got := string(executor.RenderKnownHosts(peers, fk))
-	keyLine := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(fk)))
+	keyLine := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(fk[0])))
 	want := "git.example.com " + keyLine + "\n"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
@@ -100,7 +100,7 @@ func TestRenderKnownHosts_multiple_peers_sorted(t *testing.T) {
 		},
 	}
 	got := string(executor.RenderKnownHosts(peers, fk))
-	keyLine := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(fk)))
+	keyLine := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(fk[0])))
 	want := "alpha.example " + keyLine + "\n" +
 		"mu.example " + keyLine + "\n" +
 		"zeta.example " + keyLine + "\n"
@@ -121,7 +121,7 @@ func TestRenderKnownHosts_host_with_port(t *testing.T) {
 		},
 	}
 	got := string(executor.RenderKnownHosts(peers, fk))
-	keyLine := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(fk)))
+	keyLine := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(fk[0])))
 	want := "[git.example.com]:2222 " + keyLine + "\n"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
@@ -138,7 +138,7 @@ func TestRenderKnownHosts_mixed_peer_list(t *testing.T) {
 		},
 	}
 	got := string(executor.RenderKnownHosts(peers, fk))
-	keyLine := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(fk)))
+	keyLine := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(fk[0])))
 	want := "git.example.com " + keyLine + "\n"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
@@ -231,7 +231,7 @@ func TestSSHTrustContent_with_ssh_peers(t *testing.T) {
 	}
 
 	// The known_hosts must carry the front key, not the real peer key.
-	frontKeyLine := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(fk)))
+	frontKeyLine := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(fk[0])))
 	if !strings.Contains(string(kh), frontKeyLine) {
 		t.Errorf("known_hosts should contain front key:\n%s", kh)
 	}
@@ -317,11 +317,11 @@ func TestSSHTrustTar_structure(t *testing.T) {
 }
 
 // Golden test against the crossval vectors. The vector declares the front host
-// key it is rendered against, because every line carries that key and never the
-// peer's own declared key (ADR-038), so the rendered bytes are undefined
-// without it. The comparison is byte-exact: it subsumes the line count and the
-// per-line key that an earlier shape-only assertion checked, and unlike that
-// assertion it also covers host sorting and the bracketed host:port form.
+// keys it is rendered against, because every line carries one of them and never
+// the peer's own declared key (ADR-038), so the rendered bytes are undefined
+// without them. The comparison is byte-exact: it covers the line count, the key
+// of each line, the order of the hosts and of the keys of a host, and the
+// bracketed host:port form.
 
 func TestRenderKnownHosts_Golden(t *testing.T) {
 	files, err := fs.Glob(crossval.FS, "sshknownhosts/*.json")
@@ -337,10 +337,13 @@ func TestRenderKnownHosts_Golden(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			vec := loadVector[renderKnownHostsVector](t, "sshknownhosts", name)
 
-			frontKey, _, _, _, keyErr := gossh.ParseAuthorizedKey(
-				[]byte(vec.Inputs.FrontKey.KnownHostsLine()))
-			if keyErr != nil {
-				t.Fatalf("parse front key: %v", keyErr)
+			frontKey := make([]gossh.PublicKey, len(vec.Inputs.FrontKey))
+			for i, declared := range vec.Inputs.FrontKey {
+				key, keyErr := declared.Parse()
+				if keyErr != nil {
+					t.Fatalf("parse front key[%d]: %v", i, keyErr)
+				}
+				frontKey[i] = key
 			}
 
 			peers := make([]endpoint.Endpoint, len(vec.Inputs.Peers))

@@ -308,8 +308,8 @@ type renderKnownHostsVector struct {
 // because endpoint.UnmarshalEndpoint is the discriminated decoder for the
 // endpoint disjunction.
 type renderKnownHostsInputs struct {
-	FrontKey endpoint.HostKey  `json:"front_key"`
-	Peers    []json.RawMessage `json:"peers"`
+	FrontKey []endpoint.HostKey `json:"front_key"`
+	Peers    []json.RawMessage  `json:"peers"`
 }
 
 type renderKnownHostsExpected struct {

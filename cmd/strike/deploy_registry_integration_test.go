@@ -418,7 +418,7 @@ func newLiveRunContext(ctx context.Context, t *testing.T, engine container.Engin
 	}
 	t.Cleanup(func() { testutil.CloseLog(t, ca, "ephemeral CA") })
 
-	ft, ftErr := front.New(ctx)
+	ft, ftErr := front.New(ctx, nil)
 	if ftErr != nil {
 		t.Fatalf("front: %v", ftErr)
 	}

@@ -80,7 +80,7 @@ Fixtures include:
 |---------|-------|--------|------------------------|
 | `assemble/*.json` | base image + pack spec + file contents | layer diff_ids + config blob | OCI image assembly (AssembleImage) |
 | `spechash/*.json` | step args + env + image, input and source digests | spec hash | Step cache key (SpecHash) |
-| `sshknownhosts/*.json` | front host key + declared peers | ssh_known_hosts content | SSH host trust rendering (RenderKnownHosts) |
+| `sshknownhosts/*.json` | front host keys + declared peers | ssh_known_hosts content | SSH host trust rendering (RenderKnownHosts) |
 | `attestation/*.json` | deploy attestation | valid, or the expected error | Attestation schema (ValidateAttestation) |
 | `state_digest/*.json` | state captures | state digest | Deploy state digest (StateDigest) |
 
