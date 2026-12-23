@@ -165,12 +165,6 @@ linters:
         linters:
           - revive
         text: "time-naming"
-      # Generated code: skip all linters
-      - path: cue_types_gen\.go
-        linters:
-          - godot
-          - revive
-          - govet
       # transport package: validated egress dial chokepoint
       - path: internal/transport/dial\.go
         linters:
