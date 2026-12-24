@@ -13,6 +13,11 @@ earlier TLS-1.3-minimum requirement, which mandated TLS 1.3 on every hop.
 > connection whose negotiated suite the lane does not admit is closed.
 > The version floor, the split between controlled and external-peer
 > hops, and one shared construction of the client configuration stand.
+> The code comment on bsiTLS12CipherSuites that the Decision names is
+> gone with that list. Its reasons stand: CBC stays excluded because of
+> padding-oracle attacks, which TLS 1.2 withstands only with
+> Encrypt-then-MAC, and AES-CCM because crypto/tls does not implement it
+> for TLS 1.2.
 
 ## Context
 

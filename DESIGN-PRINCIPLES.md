@@ -214,9 +214,10 @@ The pattern recurs throughout the architecture:
   The capsule still exists rather than falling back to a bare `--network=none`,
   so a denied attempt is an observable, attested refusal, not an opaque kernel
   drop.
-- TLS is pinned to 1.3 on every controller-side connection (engine mTLS, the
-  DoT resolver); the floor drops to 1.2 only on the external-peer dial, because
-  real registries cap there. The relaxation is bounded (version floor only,
+- TLS is pinned to 1.3 on every hop strike controls (to the container engine,
+  and from the step container to the mediator); the floor drops to 1.2 only on
+  the dial to an external peer, the DoT resolver included, because real
+  registries cap there. The relaxation is bounded (version floor only,
   every suite stays AEAD with forward secrecy), standards-backed (BSI
   TR-02102-2), and carries a 2031 horizon.
 

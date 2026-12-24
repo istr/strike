@@ -750,10 +750,11 @@ so they do not see an `http.Transport` that sets neither `TLSClientConfig` nor
 **Discovery.**
 
 ```
-grep -rn -A8 'http\.Transport{' --include='*.go' | grep -v _test.go
+grep -rn -A12 'http\.Transport{' --include='*.go' | grep -v _test.go
 ```
 
-Every match sets `TLSClientConfig` or `DialTLSContext`, or dials a Unix socket.
+Every match sets `TLSClientConfig` or `DialTLSContext`, dials a Unix socket, or
+passes the transport to a function that sets `TLSClientConfig`.
 
 **Exception.** `internal/registry/reads.go` copies the default transport of
 go-containerregistry for its timeouts and replaces the TLS configuration of
