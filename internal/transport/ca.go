@@ -63,7 +63,7 @@ var ErrEphemeralCAClosed = errors.New("transport: ephemeral CA closed")
 // The lane ID is included in the CA's Subject OU for forensic
 // traceability; it does not affect verification.
 func New(laneID primitive.Identifier) (*EphemeralCA, error) {
-	privKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	privKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("transport: generate CA key: %w", err)
 	}
@@ -142,7 +142,8 @@ func (c *EphemeralCA) Fingerprint() primitive.Digest {
 // tls.Config.GetCertificate in the PR-20 mediator.
 //
 // The SNI is the leaf's CommonName and the single DNSName in
-// the SAN extension. Leaf private keys are ECDSA P-256.
+// the SAN extension. The leaf keys, like the key of the CA, are
+// ECDSA P-384 (ADR-062 D9).
 //
 // Leaf NotBefore and NotAfter inherit the CA's window. All
 // certs in a lane run expire together at lane begin + 1h. Lanes
@@ -178,7 +179,7 @@ func (c *EphemeralCA) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certifica
 		return cached, nil
 	}
 
-	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	leafKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("transport: generate leaf key for %q: %w", sni, err)
 	}

@@ -60,8 +60,8 @@ func TestEphemeralCA_New_Success(t *testing.T) {
 	if !ok {
 		t.Fatal("public key is not *ecdsa.PublicKey")
 	}
-	if pub.Curve != elliptic.P256() {
-		t.Errorf("curve = %v, want P-256", pub.Curve.Params().Name)
+	if pub.Curve != elliptic.P384() {
+		t.Errorf("curve = %v, want P-384", pub.Curve.Params().Name)
 	}
 }
 
@@ -82,6 +82,9 @@ func TestEphemeralCA_GetCertificate_HappyPath(t *testing.T) {
 		t.Fatalf("parse leaf: %v", err)
 	}
 
+	if pub, ok := leaf.PublicKey.(*ecdsa.PublicKey); !ok || pub.Curve != elliptic.P384() {
+		t.Errorf("leaf key is a %T, want ECDSA over P-384", leaf.PublicKey)
+	}
 	if leaf.Subject.CommonName != "example.com" {
 		t.Errorf("CN = %q, want %q", leaf.Subject.CommonName, "example.com")
 	}

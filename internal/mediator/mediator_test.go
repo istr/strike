@@ -853,3 +853,59 @@ func TestServe_CancelInterruptsInFlightProxy(t *testing.T) {
 		t.Fatal("Serve did not return within 5s of cancel with a proxied connection open")
 	}
 }
+
+// TestServe_AdmitsContractGroups connects as a step container whose client
+// offers one group at a time: every group of ADR-062 D2 completes the
+// handshake, and a group outside it completes none.
+func TestServe_AdmitsContractGroups(t *testing.T) {
+	const sni = "peer.example.com"
+	ca := newTestCA(t)
+	peers := []mediator.PeerTrust{{Address: endpoint.Address{Host: sni}, Trust: testutil.AnchorTrust()}}
+	_, addr, _ := startMediator(t, "groups-step", peers, ca, unreachableDialer(t))
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(ca.PublicCertPEM()) {
+		t.Fatal("failed to append CA cert to pool")
+	}
+
+	handshake := func(t *testing.T, group tls.CurveID) (tls.CurveID, error) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
+		defer cancel()
+		d := &net.Dialer{}
+		raw, err := d.DialContext(ctx, "tcp", addr)
+		if err != nil {
+			t.Fatalf("dial mediator: %v", err)
+		}
+		conn := tls.Client(raw, &tls.Config{
+			RootCAs:          pool,
+			ServerName:       sni,
+			MinVersion:       tls.VersionTLS13,
+			CurvePreferences: []tls.CurveID{group},
+		})
+		defer closer.Warn(conn, "test client")
+		err = conn.HandshakeContext(ctx)
+		return conn.ConnectionState().CurveID, err
+	}
+
+	admitted := []tls.CurveID{
+		tls.SecP384r1MLKEM1024, tls.SecP256r1MLKEM768, tls.X25519MLKEM768,
+		tls.CurveP384, tls.CurveP521, tls.CurveP256,
+		tls.X25519,
+	}
+	for _, group := range admitted {
+		t.Run(group.String(), func(t *testing.T) {
+			got, err := handshake(t, group)
+			if err != nil {
+				t.Fatalf("handshake: %v", err)
+			}
+			if got != group {
+				t.Errorf("negotiated group = %s, want %s", got, group)
+			}
+		})
+	}
+	t.Run("outside the contract", func(t *testing.T) {
+		if _, err := handshake(t, tls.MLKEM1024); err == nil {
+			t.Error("a client that offers MLKEM1024 alone completed the handshake")
+		}
+	})
+}

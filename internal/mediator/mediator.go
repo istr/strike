@@ -227,10 +227,9 @@ func (m *Mediator) handleConn(ctx context.Context, raw net.Conn) {
 		}
 	}()
 
-	tlsConfig := &tls.Config{
-		GetCertificate: m.getCertificate,
-		MinVersion:     tls.VersionTLS13,
-	}
+	tlsConfig := transport.TLSConfig()
+	tlsConfig.GetCertificate = m.getCertificate
+	tlsConfig.MinVersion = tls.VersionTLS13
 	clientSide := tls.Server(raw, tlsConfig)
 	defer closer.Warn(clientSide, fmt.Sprintf("mediator[%s]: client tls", m.stepID))
 
