@@ -4,11 +4,9 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -22,15 +20,15 @@ import (
 // EphemeralCA is a per-lane-run certificate authority. The
 // private key is generated in process memory and disposed via
 // Close; no key material reaches disk. Suitable for direct use
-// with the PR-20 TLS mediator via tls.Config.GetCertificate.
+// with the TLS mediator via tls.Config.GetCertificate.
 //
 // Lifetime and disposal:
 //   - Construct one instance per strike run.
 //   - The CA cert and all issued leaf certs share a 1h validity
 //     window starting at lane begin.
 //   - Call Close at lane end; subsequent GetCertificate calls
-//     return an error. PublicCertPEM and Fingerprint continue
-//     to work after Close (they expose non-secret material).
+//     return an error. PublicCertPEM continues to work after
+//     Close (it exposes non-secret material).
 //
 // Concurrency: GetCertificate is safe for concurrent use across
 // goroutines. Leaves are cached per SNI; same SNI returns the
@@ -47,7 +45,6 @@ type EphemeralCA struct {
 	cert      *x509.Certificate
 	cache     map[string]*tls.Certificate
 	laneID    primitive.Identifier
-	certSHA   primitive.Digest
 	certPEM   []byte
 	mu        sync.RWMutex
 	closed    bool
@@ -105,15 +102,11 @@ func New(laneID primitive.Identifier) (*EphemeralCA, error) {
 
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER})
 
-	sum := sha256.Sum256(certDER)
-	certSHA := primitive.DigestFromHex(hex.EncodeToString(sum[:]))
-
 	return &EphemeralCA{
 		laneID:    laneID,
 		privKey:   privKey,
 		cert:      cert,
 		certPEM:   certPEM,
-		certSHA:   certSHA,
 		notBefore: notBefore,
 		notAfter:  notAfter,
 		cache:     make(map[string]*tls.Certificate),
@@ -122,24 +115,15 @@ func New(laneID primitive.Identifier) (*EphemeralCA, error) {
 
 // PublicCertPEM returns the CA's public certificate as PEM
 // bytes. The bytes are not secret; the caller is free to write
-// them to disk, mount them, or transmit them. PR-22 uses these
-// bytes to populate the step container's CA bundle (replacing
-// the system CA bundle).
+// them to disk, mount them, or transmit them. They populate the
+// step container's CA bundle (replacing the system CA bundle).
 func (c *EphemeralCA) PublicCertPEM() []byte {
 	return c.certPEM
 }
 
-// Fingerprint returns the SHA-256 fingerprint of the CA's
-// public certificate, formatted as "sha256:<64 lowercase hex>".
-// PR-23 will include this in deploy attestation as part of the
-// captured runtime context.
-func (c *EphemeralCA) Fingerprint() primitive.Digest {
-	return c.certSHA
-}
-
 // GetCertificate issues (or returns a cached) leaf TLS
 // certificate for the SNI in hello. Suitable for direct use as
-// tls.Config.GetCertificate in the PR-20 mediator.
+// tls.Config.GetCertificate in the mediator.
 //
 // The SNI is the leaf's CommonName and the single DNSName in
 // the SAN extension. The leaf keys, like the key of the CA, are
@@ -216,8 +200,8 @@ func (c *EphemeralCA) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certifica
 
 // Close disposes the CA's in-memory key material and the cached
 // leaf private keys. Subsequent GetCertificate calls return
-// ErrEphemeralCAClosed. PublicCertPEM and Fingerprint continue
-// to work; they return non-secret material.
+// ErrEphemeralCAClosed. PublicCertPEM continues to work; it
+// returns non-secret material.
 //
 // Close is idempotent. The first call disposes; subsequent
 // calls return nil without effect.

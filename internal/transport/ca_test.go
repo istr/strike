@@ -3,10 +3,8 @@ package transport_test
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"sync"
@@ -222,9 +220,6 @@ func TestEphemeralCA_Close_RejectsSubsequentIssuance(t *testing.T) {
 	if len(ca.PublicCertPEM()) == 0 {
 		t.Error("PublicCertPEM returned empty after Close")
 	}
-	if ca.Fingerprint() == "" {
-		t.Error("Fingerprint returned empty after Close")
-	}
 }
 
 func TestEphemeralCA_Close_Idempotent(t *testing.T) {
@@ -284,27 +279,5 @@ func TestEphemeralCA_Concurrent_GetCertificate(t *testing.T) {
 				t.Errorf("goroutine %d got different cert pointer for %s", i, sni)
 			}
 		}
-	}
-}
-
-func TestEphemeralCA_Fingerprint_Stable(t *testing.T) {
-	ca, err := transport.New("test-lane")
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	defer closer.Warn(ca, "test CA")
-
-	fp1 := ca.Fingerprint()
-	fp2 := ca.Fingerprint()
-	if fp1 != fp2 {
-		t.Errorf("fingerprint unstable: %q vs %q", fp1, fp2)
-	}
-
-	// Manually compute from the PEM.
-	block, _ := pem.Decode(ca.PublicCertPEM())
-	sum := sha256.Sum256(block.Bytes)
-	want := "sha256:" + hex.EncodeToString(sum[:])
-	if fp1.String() != want {
-		t.Errorf("fingerprint = %q, want %q", fp1, want)
 	}
 }
