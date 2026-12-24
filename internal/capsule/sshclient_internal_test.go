@@ -15,6 +15,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
+
+	"github.com/istr/strike/internal/endpoint"
 )
 
 // heldKey is a key of an ssh-agent, by its bytes alone, that signs nothing.
@@ -104,7 +106,7 @@ func TestOfferedKeys(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			offered, err := offeredKeys([]ssh.Signer{heldKey{pub: tt.key}})
+			offered, err := offeredKeys(endpoint.SSHSignatureAlgorithmOrder(), []ssh.Signer{heldKey{pub: tt.key}})
 			if tt.want == nil {
 				if err == nil || !strings.Contains(err.Error(), "no key strike admits, out of 1") {
 					t.Fatalf("offeredKeys = %d keys, error %v, want an error that no key is left", len(offered), err)
@@ -133,7 +135,60 @@ func TestOfferedKeys(t *testing.T) {
 // as its defaults.
 func TestPeerClientConfig_NoHostKeyAlgorithm(t *testing.T) {
 	held := func() ([]ssh.Signer, error) { return nil, nil }
-	if _, err := peerClientConfig(nil, held, nil); err == nil || !strings.Contains(err.Error(), "no pinned host key") {
+	if _, err := peerClientConfig(endpoint.FullAlgorithmPolicy(), nil, held, nil); err == nil || !strings.Contains(err.Error(), "no pinned host key") {
 		t.Errorf("peerClientConfig error = %v, want one about the pinned host keys", err)
+	}
+}
+
+// TestPeerClientConfig_NarrowedPolicy asserts that every list of the
+// configuration follows the policy: the key exchanges, ciphers and MACs, the
+// host key algorithms of a pinned RSA key, and the keys of the agent. A policy
+// that leaves out the types of the pins, and an empty one, are errors.
+func TestPeerClientConfig_NarrowedPolicy(t *testing.T) {
+	edPub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ed, long := sshKey(t, edPub), rsaKeyOfSize(t, 3072)
+	held := []ssh.Signer{
+		heldKey{pub: agent.Key{Format: ed.Type(), Blob: ed.Marshal()}},
+		heldKey{pub: agent.Key{Format: long.Type(), Blob: long.Marshal()}},
+	}
+	agentKeys := func() ([]ssh.Signer, error) { return held, nil }
+	policy := endpoint.FullAlgorithmPolicy()
+	policy.SSHKeyExchange = []endpoint.SSHKeyExchange{endpoint.SSHKeyExchangeEcdhSha2Nistp384}
+	policy.SSHCipher = []endpoint.SSHCipher{endpoint.SSHCipherAes256Ctr}
+	policy.SSHMAC = []endpoint.SSHMAC{endpoint.SSHMACHmacSha2512}
+	policy.SSHHostKey = []endpoint.SSHSignatureAlgorithm{endpoint.SSHSignatureAlgorithmRsaSha2256}
+	policy.SSHClientKey = []endpoint.SSHSignatureAlgorithm{endpoint.SSHSignatureAlgorithmSshEd25519}
+
+	config, err := peerClientConfig(policy, []ssh.PublicKey{ed, long}, agentKeys, nil)
+	if err != nil {
+		t.Fatalf("peerClientConfig: %v", err)
+	}
+	for _, list := range []struct {
+		name string
+		want string
+		got  []string
+	}{
+		{name: "key exchange", got: config.KeyExchanges, want: "ecdh-sha2-nistp384"},
+		{name: "cipher", got: config.Ciphers, want: "aes256-ctr"},
+		{name: "MAC", got: config.MACs, want: "hmac-sha2-512"},
+		{name: "host key", got: config.HostKeyAlgorithms, want: "rsa-sha2-256"},
+	} {
+		if !slices.Equal(list.got, []string{list.want}) {
+			t.Errorf("%s = %q, want %q alone", list.name, list.got, list.want)
+		}
+	}
+	offered, err := offeredKeys(policy.SSHClientKey, held)
+	if err != nil || len(offered) != 1 || offered[0].PublicKey().Type() != ssh.KeyAlgoED25519 {
+		t.Errorf("offeredKeys = %d keys, error %v, want the Ed25519 key alone", len(offered), err)
+	}
+
+	if _, pinErr := peerClientConfig(policy, []ssh.PublicKey{ed}, agentKeys, nil); pinErr == nil || !strings.Contains(pinErr.Error(), "no pinned host key") {
+		t.Errorf("peerClientConfig for a pin the policy leaves out = %v, want an error about the pinned host keys", pinErr)
+	}
+	if _, emptyErr := peerClientConfig(endpoint.AlgorithmPolicy{}, []ssh.PublicKey{ed}, agentKeys, nil); emptyErr == nil || !strings.Contains(emptyErr.Error(), "the algorithm policy admits no") {
+		t.Errorf("peerClientConfig with an empty policy = %v, want an error about the policy", emptyErr)
 	}
 }

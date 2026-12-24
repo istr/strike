@@ -18,12 +18,13 @@ func (a SSHSignatureAlgorithm) KeyType() HostKeyType {
 	}
 }
 
-// SSHSignatureAlgorithmsOf returns the admitted signature algorithms of keys of
-// the given types, by their names on the wire and in the order of the contract.
-// A type that no admitted algorithm signs with adds none.
-func SSHSignatureAlgorithmsOf(types ...HostKeyType) []string {
+// SSHSignatureAlgorithmsOf returns the algorithms of admitted, a list of an
+// AlgorithmPolicy, that keys of the given types sign with, by their names on the
+// wire and in the order of admitted. A type that no admitted algorithm signs
+// with adds none.
+func SSHSignatureAlgorithmsOf(admitted []SSHSignatureAlgorithm, types ...HostKeyType) []string {
 	var names []string
-	for _, a := range SSHSignatureAlgorithmOrder() {
+	for _, a := range admitted {
 		if slices.Contains(types, a.KeyType()) {
 			names = append(names, string(a))
 		}
@@ -31,16 +32,19 @@ func SSHSignatureAlgorithmsOf(types ...HostKeyType) []string {
 	return names
 }
 
-// SSHTransportConfig returns the key exchanges, ciphers and MACs strike admits
-// in SSH, in the order of the contract (ADR-062 D1). It is a full
-// configuration: x/crypto reads a list that is left empty as its own defaults,
+// SSHTransportConfig returns the key exchanges, ciphers and MACs p admits, in
+// the order of the contract (ADR-062 D1). A policy that does not pass its Check
+// is an error: x/crypto reads a list that is left empty as its own defaults,
 // SHA-1 among them.
-func SSHTransportConfig() ssh.Config {
-	return ssh.Config{
-		KeyExchanges: WireNames(SSHKeyExchangeOrder()),
-		Ciphers:      WireNames(SSHCipherOrder()),
-		MACs:         WireNames(SSHMACOrder()),
+func (p AlgorithmPolicy) SSHTransportConfig() (ssh.Config, error) {
+	if err := p.Check(); err != nil {
+		return ssh.Config{}, err
 	}
+	return ssh.Config{
+		KeyExchanges: WireNames(p.SSHKeyExchange),
+		Ciphers:      WireNames(p.SSHCipher),
+		MACs:         WireNames(p.SSHMAC),
+	}, nil
 }
 
 // WireNames returns the values of an ordered list of the contract as the plain

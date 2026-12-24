@@ -32,6 +32,7 @@ import (
 type Front struct {
 	listener net.Listener
 	dispatch map[string]*capsule.NetworkCapsule
+	config   *ssh.ServerConfig
 	addr     netip.AddrPort
 	hostKeys []ssh.Signer
 }
@@ -45,8 +46,21 @@ type Front struct {
 //
 // hostKeys are the keys the front proves itself with, one per type, as
 // GenerateHostKeys returns them. A lane without an ssh peer needs none; without
-// a host key every handshake fails.
-func New(ctx context.Context, hostKeys []ssh.Signer) (*Front, error) {
+// a host key every handshake fails. policy is what the front admits from a step
+// container (ADR-062 D9); one that does not pass its Check is an error.
+func New(ctx context.Context, hostKeys []ssh.Signer, policy endpoint.AlgorithmPolicy) (*Front, error) {
+	transportConfig, err := policy.SSHTransportConfig()
+	if err != nil {
+		return nil, fmt.Errorf("front: %w", err)
+	}
+	config := &ssh.ServerConfig{
+		Config:                  transportConfig,
+		PublicKeyAuthAlgorithms: endpoint.WireNames(policy.SSHClientKey),
+		NoClientAuth:            true,
+	}
+	for _, key := range hostKeys {
+		config.AddHostKey(key)
+	}
 	var lc net.ListenConfig
 	l, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -61,6 +75,7 @@ func New(ctx context.Context, hostKeys []ssh.Signer) (*Front, error) {
 		addr:     tcpAddr.AddrPort(),
 		listener: l,
 		dispatch: map[string]*capsule.NetworkCapsule{},
+		config:   config,
 		hostKeys: hostKeys,
 	}
 	return f, nil
@@ -127,29 +142,21 @@ func (f *Front) HostKeyPublic() []ssh.PublicKey {
 
 // serve accepts container-facing SSH connections and handles each in a
 // goroutine of its own, with the synthetic host keys, none auth (ADR-038 D5),
-// and the algorithms of the contract alone (ADR-062 D9). The front never dials
+// and the algorithms of its policy alone (ADR-062 D9). The front never dials
 // the peer; the capsule does. The loop ends when Close closes the listener.
 func (f *Front) serve(ctx context.Context) {
-	cfg := &ssh.ServerConfig{
-		Config:                  endpoint.SSHTransportConfig(),
-		PublicKeyAuthAlgorithms: endpoint.WireNames(endpoint.SSHSignatureAlgorithmOrder()),
-		NoClientAuth:            true,
-	}
-	for _, key := range f.hostKeys {
-		cfg.AddHostKey(key)
-	}
 	for {
 		conn, err := f.listener.Accept()
 		if err != nil {
 			return
 		}
-		go f.handleConn(ctx, conn, cfg)
+		go f.handleConn(ctx, conn)
 	}
 }
 
 // handleConn terminates one SSH connection and serves it until it has ended.
-func (f *Front) handleConn(ctx context.Context, conn net.Conn, cfg *ssh.ServerConfig) {
-	sshConn, channels, globals, hErr := ssh.NewServerConn(conn, cfg)
+func (f *Front) handleConn(ctx context.Context, conn net.Conn) {
+	sshConn, channels, globals, hErr := ssh.NewServerConn(conn, f.config)
 	if hErr != nil {
 		// Handshake failed: sshConn does not own conn, so close it here.
 		// Stray probes/keyscans land here and fail closed quietly.

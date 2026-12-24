@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/istr/strike/internal/clock"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/lane"
 )
 
@@ -154,7 +155,7 @@ func TestInitFront(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ft, cleanup, err := initFront(context.Background(), tt.sshPeer)
+			ft, cleanup, err := initFront(context.Background(), tt.sshPeer, endpoint.FullAlgorithmPolicy())
 			if err != nil {
 				t.Fatalf("initFront: %v", err)
 			}

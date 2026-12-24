@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/istr/strike/internal/container"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/front"
 	"github.com/istr/strike/internal/lane"
 	"github.com/istr/strike/internal/output"
@@ -27,7 +28,7 @@ const (
 func newTestRC(t *testing.T, engine *mockEngine) *runContext {
 	t.Helper()
 	dir := t.TempDir()
-	ft, ftErr := front.New(context.Background(), nil)
+	ft, ftErr := front.New(context.Background(), nil, endpoint.FullAlgorithmPolicy())
 	if ftErr != nil {
 		t.Fatalf("front.New: %v", ftErr)
 	}

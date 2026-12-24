@@ -21,10 +21,10 @@ func testHostKeys(t *testing.T) []ssh.Signer {
 	return []ssh.Signer{testSigner(t, testEd25519Key(t))}
 }
 
-// startTestFront starts a front with keys and without a capsule.
-func startTestFront(t *testing.T, keys []ssh.Signer) *front.Front {
+// startTestFront starts a front with keys and policy and without a capsule.
+func startTestFront(t *testing.T, keys []ssh.Signer, policy endpoint.AlgorithmPolicy) *front.Front {
 	t.Helper()
-	f, err := front.New(context.Background(), keys)
+	f, err := front.New(context.Background(), keys, policy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,11 +37,11 @@ func startTestFront(t *testing.T, keys []ssh.Signer) *front.Front {
 // offer on the wire, and completes a handshake with every admitted host key
 // algorithm. A client that offers SHA-1 alone gets no handshake.
 func TestGenerateHostKeys(t *testing.T) {
-	keys, err := front.GenerateHostKeys()
+	keys, err := front.GenerateHostKeys(endpoint.SSHSignatureAlgorithmOrder())
 	if err != nil {
 		t.Fatalf("GenerateHostKeys: %v", err)
 	}
-	f := startTestFront(t, keys)
+	f := startTestFront(t, keys, endpoint.FullAlgorithmPolicy())
 	public := f.HostKeyPublic()
 
 	var types []string
@@ -119,7 +119,7 @@ func TestGenerateHostKeys(t *testing.T) {
 // TestNew_WithoutHostKeys asserts that a front without host keys, as a lane
 // without an ssh peer has it, completes no handshake.
 func TestNew_WithoutHostKeys(t *testing.T) {
-	f := startTestFront(t, nil)
+	f := startTestFront(t, nil, endpoint.FullAlgorithmPolicy())
 	if got := f.HostKeyPublic(); len(got) != 0 {
 		t.Errorf("HostKeyPublic = %d keys, want none", len(got))
 	}
@@ -132,5 +132,75 @@ func TestNew_WithoutHostKeys(t *testing.T) {
 	if err == nil {
 		closeExpected(t, conn, "ssh conn")
 		t.Error("a front without host keys completed a handshake")
+	}
+}
+
+// TestNew_NarrowedPolicy starts a front under a narrowed policy, with the host
+// keys generated for it. Its offer on the wire holds the values the policy
+// leaves, and a client without one of them gets no handshake.
+func TestNew_NarrowedPolicy(t *testing.T) {
+	policy := endpoint.FullAlgorithmPolicy()
+	policy.SSHCipher = []endpoint.SSHCipher{endpoint.SSHCipherAes256Ctr}
+	policy.SSHMAC = []endpoint.SSHMAC{endpoint.SSHMACHmacSha2512}
+	policy.SSHHostKey = []endpoint.SSHSignatureAlgorithm{endpoint.SSHSignatureAlgorithmRsaSha2512}
+	keys, err := front.GenerateHostKeys(policy.SSHHostKey)
+	if err != nil {
+		t.Fatalf("GenerateHostKeys: %v", err)
+	}
+	f := startTestFront(t, keys, policy)
+
+	var d net.Dialer
+	raw, err := d.DialContext(context.Background(), "tcp", f.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testutil.CloseLog(t, raw, "offer conn")
+	offer, err := testutil.ReadKexInit(raw)
+	if err != nil {
+		t.Fatalf("read the offer: %v", err)
+	}
+	for _, list := range []struct {
+		name string
+		want string
+		got  []string
+	}{
+		{name: "cipher", got: offer.CipherServerToClient, want: "aes256-ctr"},
+		{name: "MAC", got: offer.MACServerToClient, want: "hmac-sha2-512"},
+		{name: "host key", got: offer.HostKey, want: "rsa-sha2-512"},
+	} {
+		if !slices.Equal(list.got, []string{list.want}) {
+			t.Errorf("%s = %q, want %q alone", list.name, list.got, list.want)
+		}
+	}
+
+	public := f.HostKeyPublic()
+	if len(public) != 1 {
+		t.Fatalf("host keys = %d, want one", len(public))
+	}
+	for _, tt := range []struct {
+		cipher string
+		admit  bool
+	}{{cipher: "aes256-ctr", admit: true}, {cipher: "aes128-ctr"}} {
+		conn, dialErr := ssh.Dial("tcp", f.Addr().String(), &ssh.ClientConfig{
+			Config:            ssh.Config{Ciphers: []string{tt.cipher}},
+			User:              "test",
+			HostKeyAlgorithms: []string{"rsa-sha2-512"},
+			HostKeyCallback:   ssh.FixedHostKey(public[0]),
+		})
+		if dialErr == nil {
+			closeExpected(t, conn, "ssh conn")
+		}
+		if admitted := dialErr == nil; admitted != tt.admit {
+			t.Errorf("a client that offers %s alone: %v, want admitted = %t", tt.cipher, dialErr, tt.admit)
+		}
+	}
+}
+
+// TestNew_EmptyPolicy asserts that a front without a policy is an error.
+func TestNew_EmptyPolicy(t *testing.T) {
+	f, err := front.New(context.Background(), nil, endpoint.AlgorithmPolicy{})
+	if err == nil {
+		testutil.CloseLog(t, f, "front")
+		t.Error("New accepted an empty policy")
 	}
 }

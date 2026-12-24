@@ -70,6 +70,12 @@ func NewDialer(resolver endpoint.DoT, policy endpoint.AlgorithmPolicy) (*Dialer,
 	}, nil
 }
 
+// Policy returns the algorithm policy of the run. The capsule opens the SSH
+// connections of a step under it.
+func (d *Dialer) Policy() endpoint.AlgorithmPolicy {
+	return d.policy
+}
+
 // TLSConfig returns the configuration a TLS connection of the run starts from,
 // as the function TLSConfig does for the policy of d. The mediator accepts the
 // connections of a step container with it.

@@ -561,7 +561,7 @@ func (c *NetworkCapsule) connectPeer(ctx context.Context, k int, cmd GitCommand,
 	}
 	defer closer.Warn(agentConn, "capsule agent conn")
 	var hostKey ssh.PublicKey
-	config, err := peerClientConfig(c.sshPins[k], agent.NewClient(agentConn).Signers, &hostKey)
+	config, err := peerClientConfig(fwd.dialer.Policy(), c.sshPins[k], agent.NewClient(agentConn).Signers, &hostKey)
 	if err != nil {
 		return nil, err
 	}

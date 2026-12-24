@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/istr/strike/internal/capsule"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/front"
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/testutil"
@@ -339,7 +340,7 @@ func TestBridge_EndToEnd(t *testing.T) {
 
 	agentSock := startTestAgent(t, clientPriv)
 
-	f, fErr := front.New(context.Background(), testHostKeys(t))
+	f, fErr := front.New(context.Background(), testHostKeys(t), endpoint.FullAlgorithmPolicy())
 	if fErr != nil {
 		t.Fatal(fErr)
 	}
@@ -418,7 +419,7 @@ func TestBridge_WrongToken_Refused(t *testing.T) {
 	})
 	agentSock := startTestAgent(t, clientPriv)
 
-	f, fErr := front.New(context.Background(), testHostKeys(t))
+	f, fErr := front.New(context.Background(), testHostKeys(t), endpoint.FullAlgorithmPolicy())
 	if fErr != nil {
 		t.Fatal(fErr)
 	}
@@ -495,7 +496,7 @@ func TestBridge_InboundCloseUnblocksHandler(t *testing.T) {
 	})
 	agentSock := startTestAgent(t, clientPriv)
 
-	f, fErr := front.New(context.Background(), testHostKeys(t))
+	f, fErr := front.New(context.Background(), testHostKeys(t), endpoint.FullAlgorithmPolicy())
 	if fErr != nil {
 		t.Fatal(fErr)
 	}
@@ -588,7 +589,7 @@ func TestBridge_DisallowedCommand_Refused(t *testing.T) {
 	})
 	agentSock := startTestAgent(t, clientPriv)
 
-	f, fErr := front.New(context.Background(), testHostKeys(t))
+	f, fErr := front.New(context.Background(), testHostKeys(t), endpoint.FullAlgorithmPolicy())
 	if fErr != nil {
 		t.Fatal(fErr)
 	}

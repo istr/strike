@@ -20,20 +20,20 @@ import (
 const rsaHostKeyBits = 3072
 
 // GenerateHostKeys generates the host keys of a front for one lane run: one
-// key of every type an admitted algorithm signs with, in the order of the
-// contract (ADR-062 D9). The client in the step container picks among them.
-// Each key signs with the admitted algorithms of its type alone, so the RSA key
-// does not sign with SHA-1.
-func GenerateHostKeys() ([]ssh.Signer, error) {
+// key of every type an algorithm of admitted, the host key list of an algorithm
+// policy, signs with, in its order (ADR-062 D9). The client in the step
+// container picks among them. Each key signs with the admitted algorithms of its
+// type alone, so the RSA key does not sign with SHA-1.
+func GenerateHostKeys(admitted []endpoint.SSHSignatureAlgorithm) ([]ssh.Signer, error) {
 	var types []endpoint.HostKeyType
-	for _, algorithm := range endpoint.SSHSignatureAlgorithmOrder() {
+	for _, algorithm := range admitted {
 		if t := algorithm.KeyType(); !slices.Contains(types, t) {
 			types = append(types, t)
 		}
 	}
 	keys := make([]ssh.Signer, 0, len(types))
 	for _, t := range types {
-		signer, err := newHostKey(t)
+		signer, err := newHostKey(t, endpoint.SSHSignatureAlgorithmsOf(admitted, t))
 		if err != nil {
 			return nil, fmt.Errorf("front: %s host key: %w", t, err)
 		}
@@ -42,9 +42,8 @@ func GenerateHostKeys() ([]ssh.Signer, error) {
 	return keys, nil
 }
 
-// newHostKey generates a host key of type t, restricted to the admitted
-// algorithms of t.
-func newHostKey(t endpoint.HostKeyType) (ssh.Signer, error) {
+// newHostKey generates a host key of type t that signs with algorithms alone.
+func newHostKey(t endpoint.HostKeyType, algorithms []string) (ssh.Signer, error) {
 	key, err := generateKey(t)
 	if err != nil {
 		return nil, err
@@ -59,7 +58,7 @@ func newHostKey(t endpoint.HostKeyType) (ssh.Signer, error) {
 	if !ok {
 		return nil, fmt.Errorf("signer %T takes no algorithm", signer)
 	}
-	return ssh.NewSignerWithAlgorithms(algorithmSigner, endpoint.SSHSignatureAlgorithmsOf(t))
+	return ssh.NewSignerWithAlgorithms(algorithmSigner, algorithms)
 }
 
 // generateKey generates a private key of type t.

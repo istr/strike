@@ -63,3 +63,27 @@ func TestAlgorithmPolicy_Check(t *testing.T) {
 		})
 	}
 }
+
+// TestAlgorithmPolicy_SSHTransportConfig checks that the SSH configuration holds
+// the lists of the policy, and that an empty policy, which x/crypto would read
+// as its defaults, is an error.
+func TestAlgorithmPolicy_SSHTransportConfig(t *testing.T) {
+	policy := endpoint.FullAlgorithmPolicy()
+	policy.SSHCipher = []endpoint.SSHCipher{endpoint.SSHCipherAes128Ctr}
+	config, err := policy.SSHTransportConfig()
+	if err != nil {
+		t.Fatalf("SSHTransportConfig: %v", err)
+	}
+	if want := endpoint.WireNames(endpoint.SSHKeyExchangeOrder()); !slices.Equal(config.KeyExchanges, want) {
+		t.Errorf("KeyExchanges = %q, want %q", config.KeyExchanges, want)
+	}
+	if want := []string{"aes128-ctr"}; !slices.Equal(config.Ciphers, want) {
+		t.Errorf("Ciphers = %q, want %q", config.Ciphers, want)
+	}
+	if want := endpoint.WireNames(endpoint.SSHMACOrder()); !slices.Equal(config.MACs, want) {
+		t.Errorf("MACs = %q, want %q", config.MACs, want)
+	}
+	if _, err := (endpoint.AlgorithmPolicy{}).SSHTransportConfig(); err == nil {
+		t.Error("an empty policy gave an SSH configuration")
+	}
+}

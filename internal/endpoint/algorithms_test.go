@@ -136,7 +136,7 @@ func TestSSHSignatureAlgorithmsOf(t *testing.T) {
 		types []endpoint.HostKeyType
 		want  []string
 	}{
-		{name: "none"},
+		{name: "no type"},
 		{name: "a type outside the contract", types: []endpoint.HostKeyType{"ssh-dss"}},
 		{name: "RSA", types: []endpoint.HostKeyType{endpoint.HostKeyTypeSshRsa}, want: []string{"rsa-sha2-512", "rsa-sha2-256"}},
 		{
@@ -147,11 +147,18 @@ func TestSSHSignatureAlgorithmsOf(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := endpoint.SSHSignatureAlgorithmsOf(tc.types...); !slices.Equal(got, tc.want) {
+			if got := endpoint.SSHSignatureAlgorithmsOf(endpoint.SSHSignatureAlgorithmOrder(), tc.types...); !slices.Equal(got, tc.want) {
 				t.Errorf("SSHSignatureAlgorithmsOf(%q) = %q, want %q", tc.types, got, tc.want)
 			}
 		})
 	}
+	t.Run("narrowed", func(t *testing.T) {
+		admitted := []endpoint.SSHSignatureAlgorithm{endpoint.SSHSignatureAlgorithmSshEd25519, endpoint.SSHSignatureAlgorithmRsaSha2256}
+		got := endpoint.SSHSignatureAlgorithmsOf(admitted, endpoint.HostKeyTypeSshRsa, endpoint.HostKeyTypeEcdsaSha2Nistp384)
+		if want := []string{"rsa-sha2-256"}; !slices.Equal(got, want) {
+			t.Errorf("SSHSignatureAlgorithmsOf = %q, want %q", got, want)
+		}
+	})
 }
 
 // TestTLSCipherSuiteOrder checks both lists of TLS cipher suites against the

@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/istr/strike/internal/capsule"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/front"
 	"github.com/istr/strike/internal/mediator"
 	"github.com/istr/strike/internal/testutil"
@@ -40,7 +41,7 @@ type testBridge struct {
 // starts the front with ctx, the context every bridge runs under.
 func startTestBridge(ctx context.Context, t *testing.T, peer testPeer) testBridge {
 	t.Helper()
-	f, err := front.New(context.Background(), testHostKeys(t))
+	f, err := front.New(context.Background(), testHostKeys(t), endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatal(err)
 	}

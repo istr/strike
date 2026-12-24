@@ -214,7 +214,8 @@ func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDat
 		return err
 	}
 
-	dialer, resolverID, err := initDialer(ctx, p, endpoint.FullAlgorithmPolicy())
+	policy := endpoint.FullAlgorithmPolicy()
+	dialer, resolverID, err := initDialer(ctx, p, policy)
 	if err != nil {
 		return err
 	}
@@ -226,7 +227,7 @@ func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDat
 	defer caCleanup()
 
 	// readCredentials returns an agent socket for a lane with an ssh peer alone.
-	ft, frontCleanup, frontErr := initFront(ctx, agentSock != "")
+	ft, frontCleanup, frontErr := initFront(ctx, agentSock != "", policy)
 	if frontErr != nil {
 		return frontErr
 	}
@@ -383,17 +384,17 @@ func initLaneCA(p *lane.Lane) (*transport.EphemeralCA, func(), error) {
 // initFront binds the lane-run control-plane front (ADR-038 D2) to a host-
 // loopback listener; it accepts connections once the caller starts it. Its host
 // keys are generated only for a lane with an ssh peer (ADR-062, amendment
-// 2026-12-23): without one no step container connects to it. The returned
-// cleanup closes it.
-func initFront(ctx context.Context, sshPeer bool) (*front.Front, func(), error) {
+// 2026-12-23): without one no step container connects to it. policy is what it
+// admits. The returned cleanup closes it.
+func initFront(ctx context.Context, sshPeer bool, policy endpoint.AlgorithmPolicy) (*front.Front, func(), error) {
 	var hostKeys []ssh.Signer
 	if sshPeer {
 		var keyErr error
-		if hostKeys, keyErr = front.GenerateHostKeys(); keyErr != nil {
+		if hostKeys, keyErr = front.GenerateHostKeys(policy.SSHHostKey); keyErr != nil {
 			return nil, nil, keyErr
 		}
 	}
-	ft, ftErr := front.New(ctx, hostKeys)
+	ft, ftErr := front.New(ctx, hostKeys, policy)
 	if ftErr != nil {
 		return nil, nil, fmt.Errorf("front: %w", ftErr)
 	}
