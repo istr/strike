@@ -4,11 +4,13 @@ import (
 	"crypto/tls"
 	"strings"
 	"testing"
+
+	"github.com/istr/strike/internal/endpoint"
 )
 
 // TestCheckAlgorithms checks what a negotiated version, suite and group lead
 // to. The ids of refused values are ones crypto/tls would not negotiate under
-// TLSConfig, so no handshake reaches these cases.
+// the full policy, so no handshake reaches these cases.
 func TestCheckAlgorithms(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -28,7 +30,7 @@ func TestCheckAlgorithms(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := checkAlgorithms(tls.ConnectionState{Version: tt.version, CipherSuite: tt.suite, CurveID: tt.group})
+			err := checkAlgorithms(endpoint.FullAlgorithmPolicy())(tls.ConnectionState{Version: tt.version, CipherSuite: tt.suite, CurveID: tt.group})
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Errorf("checkAlgorithms = %v, want no error", err)
@@ -45,9 +47,44 @@ func TestCheckAlgorithms(t *testing.T) {
 // TestMakeLeafVerifier_ChecksAlgorithms checks that a leaf anchor, which sets a
 // callback of its own, keeps the check of the suite and the group.
 func TestMakeLeafVerifier_ChecksAlgorithms(t *testing.T) {
-	verify := makeLeafVerifier([]byte("leaf"))
+	verify := makeLeafVerifier([]byte("leaf"), checkAlgorithms(endpoint.FullAlgorithmPolicy()))
 	err := verify(tls.ConnectionState{Version: tls.VersionTLS12, CipherSuite: tls.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA})
 	if err == nil || !strings.Contains(err.Error(), "is not admitted") {
 		t.Errorf("verify = %v, want an error about the cipher suite", err)
+	}
+}
+
+// TestCheckAlgorithms_NarrowedPolicy checks values of the contract that a
+// narrowed policy leaves out: each is refused by its name.
+func TestCheckAlgorithms_NarrowedPolicy(t *testing.T) {
+	policy := endpoint.FullAlgorithmPolicy()
+	policy.TLS12CipherSuite = []endpoint.TLS12CipherSuite{endpoint.TLS12CipherSuiteTLSECDHERSAWITHAES256GCMSHA384}
+	policy.TLS13CipherSuite = []endpoint.TLS13CipherSuite{endpoint.TLS13CipherSuiteTLSAES256GCMSHA384}
+	policy.TLSGroup = []endpoint.TLSGroup{endpoint.TLSGroupSecp384r1}
+	check := checkAlgorithms(policy)
+	tests := []struct {
+		name    string
+		wantErr string
+		state   tls.ConnectionState
+	}{
+		{name: "TLS 1.3, admitted", state: tls.ConnectionState{Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_256_GCM_SHA384, CurveID: tls.CurveP384}},
+		{name: "TLS 1.2, admitted", state: tls.ConnectionState{Version: tls.VersionTLS12, CipherSuite: tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, CurveID: tls.CurveP384}},
+		{name: "suite of TLS 1.3", state: tls.ConnectionState{Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_128_GCM_SHA256, CurveID: tls.CurveP384}, wantErr: "cipher suite TLS_AES_128_GCM_SHA256 is not admitted"},
+		{name: "suite of TLS 1.2", state: tls.ConnectionState{Version: tls.VersionTLS12, CipherSuite: tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, CurveID: tls.CurveP384}, wantErr: "cipher suite TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 is not admitted"},
+		{name: "group", state: tls.ConnectionState{Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_256_GCM_SHA384, CurveID: tls.X25519}, wantErr: "group X25519 is not admitted"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := check(tt.state)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Errorf("check = %v, want no error", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("check = %v, want an error containing %q", err, tt.wantErr)
+			}
+		})
 	}
 }

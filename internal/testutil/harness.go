@@ -50,7 +50,7 @@ func HarnessDialer(harnessDir string) (*transport.Dialer, error) {
 		IP:    harnessResolverIP,
 		Port:  port,
 		Trust: trust,
-	})
+	}, endpoint.FullAlgorithmPolicy())
 }
 
 // harnessHTTPTimeout bounds one Keycloak token round trip against the local

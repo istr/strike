@@ -9,41 +9,51 @@ import (
 )
 
 // TLSConfig returns the configuration every TLS connection of strike starts
-// from: it admits the suites and groups of the contract (ADR-062 D2) and checks
-// what a handshake negotiated against them (ADR-062 D7). Its minimum is TLS 1.2;
-// a controlled hop raises it to 1.3 (ADR-032). The caller adds its anchor or its
-// certificate and leaves VerifyConnection alone; makeLeafVerifier, which sets
-// it, calls checkAlgorithms itself.
-func TLSConfig() *tls.Config {
+// from: it admits the suites and groups of policy (ADR-062 D2) and checks what a
+// handshake negotiated against them (ADR-062 D7). Its minimum is TLS 1.2; a
+// controlled hop raises it to 1.3 (ADR-032). The caller adds its anchor or its
+// certificate; a caller with a VerifyConnection callback of its own calls the
+// one it replaces. A policy that does not pass its Check is an error.
+func TLSConfig(policy endpoint.AlgorithmPolicy) (*tls.Config, error) {
+	if err := policy.Check(); err != nil {
+		return nil, fmt.Errorf("transport: %w", err)
+	}
+	return tlsConfig(policy), nil
+}
+
+// tlsConfig is TLSConfig for a policy that has passed its Check.
+func tlsConfig(policy endpoint.AlgorithmPolicy) *tls.Config {
 	return &tls.Config{
 		MinVersion:       tls.VersionTLS12,
-		CipherSuites:     suiteIDs(endpoint.WireNames(endpoint.TLS12CipherSuiteOrder())),
-		CurvePreferences: groupIDs(endpoint.TLSGroupOrder()),
-		VerifyConnection: checkAlgorithms,
+		CipherSuites:     suiteIDs(endpoint.WireNames(policy.TLS12CipherSuite)),
+		CurvePreferences: groupIDs(policy.TLSGroup),
+		VerifyConnection: checkAlgorithms(policy),
 	}
 }
 
-// checkAlgorithms refuses a handshake whose negotiated suite or group the
-// contract does not admit. crypto/tls takes no list of TLS 1.3 suites, so this
-// check is the only bound on them. crypto/tls calls it in every handshake,
-// resumed ones included.
-func checkAlgorithms(state tls.ConnectionState) error {
-	suites := endpoint.WireNames(endpoint.TLS13CipherSuiteOrder())
-	if state.Version < tls.VersionTLS13 {
-		suites = endpoint.WireNames(endpoint.TLS12CipherSuiteOrder())
-	}
-	if suite := tls.CipherSuiteName(state.CipherSuite); !slices.Contains(suites, suite) {
-		return fmt.Errorf("transport: the negotiated cipher suite %s is not admitted", suite)
-	}
-	if state.Version < tls.VersionTLS13 && state.CurveID == 0 {
-		// A client learns the group of a full TLS 1.2 handshake only after this
-		// call, and crypto/tls then refuses a group the client did not offer.
+// checkAlgorithms returns a VerifyConnection callback that refuses a handshake
+// whose negotiated suite or group policy does not admit. crypto/tls takes no
+// list of TLS 1.3 suites, so this check is the only bound on them. crypto/tls
+// calls it in every handshake, resumed ones included.
+func checkAlgorithms(policy endpoint.AlgorithmPolicy) func(tls.ConnectionState) error {
+	return func(state tls.ConnectionState) error {
+		suites := endpoint.WireNames(policy.TLS13CipherSuite)
+		if state.Version < tls.VersionTLS13 {
+			suites = endpoint.WireNames(policy.TLS12CipherSuite)
+		}
+		if suite := tls.CipherSuiteName(state.CipherSuite); !slices.Contains(suites, suite) {
+			return fmt.Errorf("transport: the negotiated cipher suite %s is not admitted", suite)
+		}
+		if state.Version < tls.VersionTLS13 && state.CurveID == 0 {
+			// A client learns the group of a full TLS 1.2 handshake only after this
+			// call, and crypto/tls then refuses a group the client did not offer.
+			return nil
+		}
+		if !slices.Contains(groupIDs(policy.TLSGroup), state.CurveID) {
+			return fmt.Errorf("transport: the negotiated group %s is not admitted", state.CurveID)
+		}
 		return nil
 	}
-	if !slices.Contains(groupIDs(endpoint.TLSGroupOrder()), state.CurveID) {
-		return fmt.Errorf("transport: the negotiated group %s is not admitted", state.CurveID)
-	}
-	return nil
 }
 
 // suiteIDs returns the ids of the named suites. A name crypto/tls does not list

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/primitive"
 	nettransport "github.com/istr/strike/internal/transport"
 )
@@ -37,19 +38,22 @@ func (c TLSConfig) HasClientCert() bool {
 	return c.CertFile != "" && c.KeyFile != ""
 }
 
-// Configure sets the TLS configuration of t: the suites and groups of the
-// contract (ADR-062 D2) with TLS 1.3 as the minimum version. If CAFile is set,
+// Configure sets the TLS configuration of t: the suites and groups policy
+// admits (ADR-062 D2) with TLS 1.3 as the minimum version. If CAFile is set,
 // only that CA is trusted (pinned mode). Otherwise the system CA store is used.
 // Client authentication is added only if CertFile and KeyFile are both set.
-func (c TLSConfig) Configure(t *http.Transport) error {
-	cfg := nettransport.TLSConfig()
+func (c TLSConfig) Configure(t *http.Transport, policy endpoint.AlgorithmPolicy) error {
+	cfg, err := nettransport.TLSConfig(policy)
+	if err != nil {
+		return err
+	}
 	cfg.MinVersion = tls.VersionTLS13
 
 	if c.CAFile != "" {
 		// Explicit CA -- exclusive pool (pinned mode).
-		caCert, err := os.ReadFile(c.CAFile)
-		if err != nil {
-			return fmt.Errorf("read CA certificate: %w", err)
+		caCert, readErr := os.ReadFile(c.CAFile)
+		if readErr != nil {
+			return fmt.Errorf("read CA certificate: %w", readErr)
 		}
 		caPool := x509.NewCertPool()
 		if !caPool.AppendCertsFromPEM(caCert) {

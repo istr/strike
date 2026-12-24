@@ -80,15 +80,15 @@ func main() {
 		cmdDAG(cfg.LaneFile)
 	case "run":
 		ctx := context.Background()
-		engine := initEngine(ctx, cfg.Engine)
+		engine := initEngine(ctx, cfg.Engine, endpoint.FullAlgorithmPolicy())
 		if runErr := cmdRun(ctx, cfg.LaneFile, engine, cfg.SourceDate, cfg.Lookup); runErr != nil {
 			log.Fatalf("error: %v", runErr)
 		}
 	}
 }
 
-func initEngine(ctx context.Context, cfg config.Engine) container.Engine {
-	engine, err := container.New(cfg)
+func initEngine(ctx context.Context, cfg config.Engine, policy endpoint.AlgorithmPolicy) container.Engine {
+	engine, err := container.New(cfg, policy)
 	if err != nil {
 		log.Fatalf("error: %v", err)
 	}
@@ -214,7 +214,7 @@ func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDat
 		return err
 	}
 
-	dialer, resolverID, err := initDialer(ctx, p)
+	dialer, resolverID, err := initDialer(ctx, p, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		return err
 	}
@@ -345,7 +345,8 @@ func readCredentials(p *lane.Lane, laneDir string, env func(string) (string, boo
 // initDialer builds the lane's dialer and runs the pre-flight resolver
 // probe on it. The dialer is the run's single owner of the resolved-and-
 // verified dial, so what the probe verifies is the path every later lane
-// dial takes; it is returned for the run context to carry.
+// dial takes; it is returned for the run context to carry. policy is what the
+// connections of the run admit (ADR-062).
 //
 // lane.Parse is a pure offline check; resolver reachability is an
 // environmental property and therefore lives here, at run start, not in
@@ -353,8 +354,8 @@ func readCredentials(p *lane.Lane, laneDir string, env func(string) (string, boo
 // requirement: a reachable DoT resolver", for the rationale. The probe also
 // captures the resolver's observed TLS identity, recorded in the deploy
 // attestation per ADR-030.
-func initDialer(ctx context.Context, p *lane.Lane) (*transport.Dialer, transport.ConnectionIdentity, error) {
-	dialer, err := transport.NewDialer(p.Resolver)
+func initDialer(ctx context.Context, p *lane.Lane, policy endpoint.AlgorithmPolicy) (*transport.Dialer, transport.ConnectionIdentity, error) {
+	dialer, err := transport.NewDialer(p.Resolver, policy)
 	if err != nil {
 		return nil, transport.ConnectionIdentity{}, err
 	}

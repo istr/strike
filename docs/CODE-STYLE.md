@@ -660,7 +660,7 @@ fixture remains inline.
 
 **Rule.** Every outbound `net.Dial*`, `net.Dialer` or `ssh.Dial` call in
 non-test code goes through a validated helper in `internal/transport`:
-`DialResolved` for TLS to a resolved address, `Dialer.DialPeer` when the
+`Dialer.DialResolved` for TLS to a resolved address, `Dialer.DialPeer` when the
 caller holds a name and the lane's declared resolver must resolve it,
 `DialTCP` for the SSH connection whose host key the capsule pins,
 `DialUnixSocket` for Unix-domain sockets. Raw `net.Dial`,
@@ -719,8 +719,10 @@ rule to allow test-side dials. No production-code exceptions remain.
 ## Every TLS configuration starts from `internal/transport` `tls-config-origin`
 
 **Rule.** Non-test code takes a TLS configuration from
-`transport.TLSConfig`, or from `transport.BuildTLSConfig` when it holds a
-declared anchor, and sets its own fields on the result. Outside
+`transport.TLSConfig`, from `transport.BuildTLSConfig` when it holds a
+declared anchor, or from the `TLSConfig` of the `transport.Dialer` of the run,
+and sets its own fields on the result. The first two take the algorithm policy
+the connection runs under, and the dialer carries the one of the run. Outside
 `internal/transport` it does not name `tls.Config`, and it uses neither the
 default transports and clients of `net/http` and go-containerregistry nor the
 shorthand functions `http.Get`, `http.Head`, `http.Post` and `http.PostForm`.
@@ -734,12 +736,15 @@ rt := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: t
 **Good.**
 
 ```go
-config := transport.TLSConfig()
+config, err := transport.TLSConfig(policy)
+if err != nil {
+	return nil, err
+}
 config.RootCAs = roots
 rt := &http.Transport{TLSClientConfig: config}
 ```
 
-**Rationale.** `transport.TLSConfig` holds the suites and groups strike admits
+**Rationale.** `transport.TLSConfig` holds the suites and groups a policy admits
 and the check of what a handshake negotiated (ADR-062 D2, D7). A configuration
 built elsewhere, a library default included, leaves both out without an error.
 

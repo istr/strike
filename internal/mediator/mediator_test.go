@@ -15,6 +15,7 @@ import (
 	"math/big"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -169,13 +170,19 @@ func startTCPForwarder(t *testing.T, listenAddr, upstreamAddr string) {
 // upstream, and the lookup-failure test, use it.
 func unreachableDialer(t *testing.T) *transport.Dialer {
 	t.Helper()
+	return dialerWith(t, endpoint.FullAlgorithmPolicy())
+}
+
+// dialerWith is unreachableDialer with an algorithm policy of its own.
+func dialerWith(t *testing.T, policy endpoint.AlgorithmPolicy) *transport.Dialer {
+	t.Helper()
 	deadPort := primitive.Port(1)
 	d, err := transport.NewDialer(endpoint.DoT{
 		ADN:   "resolver.test",
 		IP:    "127.0.0.1",
 		Port:  deadPort,
 		Trust: testutil.AnchorTrust(),
-	})
+	}, policy)
 	if err != nil {
 		t.Fatalf("transport.NewDialer: %v", err)
 	}
@@ -908,4 +915,57 @@ func TestServe_AdmitsContractGroups(t *testing.T) {
 			t.Error("a client that offers MLKEM1024 alone completed the handshake")
 		}
 	})
+}
+
+// TestServe_RefusesUnadmittedSuite connects twice as a step container. The
+// first mediator runs under the full policy, and the client learns the suite it
+// picks. The second runs under a policy without that suite: crypto/tls picks it
+// again, and the mediator refuses the handshake. The client may complete its own
+// half before it sees the end of the connection. A mediator that accepted it
+// would look the peer up, fail, and record that before it closes.
+func TestServe_RefusesUnadmittedSuite(t *testing.T) {
+	const sni = "peer.example.com"
+	ca := newTestCA(t)
+	peers := []mediator.PeerTrust{{Address: endpoint.Address{Host: sni}, Trust: testutil.AnchorTrust()}}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(ca.PublicCertPEM()) {
+		t.Fatal("failed to append CA cert to pool")
+	}
+	// connect returns the suite of the connection once the mediator has closed it.
+	connect := func(addr string) uint16 {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
+		defer cancel()
+		d := &net.Dialer{}
+		raw, err := d.DialContext(ctx, "tcp", addr)
+		if err != nil {
+			t.Fatalf("dial mediator: %v", err)
+		}
+		defer closer.Warn(raw, "test client raw")
+		conn := tls.Client(raw, &tls.Config{RootCAs: pool, ServerName: sni, MinVersion: tls.VersionTLS13})
+		if hsErr := conn.HandshakeContext(ctx); hsErr != nil {
+			t.Logf("client handshake: %v", hsErr)
+			return 0
+		}
+		var buf [1]byte
+		if _, readErr := conn.Read(buf[:]); readErr == nil {
+			t.Error("the mediator sent data without an upstream")
+		}
+		return conn.ConnectionState().CipherSuite
+	}
+
+	full, addr, _ := startMediator(t, "full-step", peers, ca, unreachableDialer(t))
+	picked := tls.CipherSuiteName(connect(addr))
+	if recs := full.Records(); len(recs) != 1 || recs[0].Decision != mediator.DecisionError {
+		t.Fatalf("records under the full policy = %+v, want one failed upstream", recs)
+	}
+
+	policy := endpoint.FullAlgorithmPolicy()
+	policy.TLS13CipherSuite = slices.DeleteFunc(policy.TLS13CipherSuite, func(suite endpoint.TLS13CipherSuite) bool {
+		return string(suite) == picked
+	})
+	narrowed, addr, _ := startMediator(t, "narrowed-step", peers, ca, dialerWith(t, policy))
+	connect(addr)
+	if recs := narrowed.Records(); len(recs) != 0 {
+		t.Errorf("records under the narrowed policy = %+v, want none: %s is not admitted", recs, picked)
+	}
 }

@@ -43,7 +43,7 @@ func testDialer(t *testing.T) *transport.Dialer {
 		IP:    "127.0.0.1",
 		Port:  deadPort,
 		Trust: testutil.AnchorTrust(),
-	})
+	}, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatalf("transport.NewDialer: %v", err)
 	}

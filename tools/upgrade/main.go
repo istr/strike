@@ -65,6 +65,7 @@ import (
 	"github.com/istr/strike/internal/closer"
 	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/registry"
 	"github.com/istr/strike/internal/testutil"
@@ -218,7 +219,7 @@ func newEngine(environ []string) (container.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return container.New(cfg)
+	return container.New(cfg, endpoint.FullAlgorithmPolicy())
 }
 
 // newUpgrader returns an upgrader that follows the references starting with

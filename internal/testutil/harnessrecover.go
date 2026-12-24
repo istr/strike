@@ -16,6 +16,7 @@ import (
 
 	"github.com/istr/strike/internal/clock"
 	"github.com/istr/strike/internal/container"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/transport"
 )
 
@@ -362,7 +363,7 @@ func pinnedClient(caCertPath string, timeout clock.Duration) (*http.Client, erro
 	if trustErr != nil {
 		return nil, fmt.Errorf("harness anchor: %w", trustErr)
 	}
-	cfg, err := transport.BuildTLSConfig(trust)
+	cfg, err := transport.BuildTLSConfig(trust, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		return nil, fmt.Errorf("harness tls config: %w", err)
 	}

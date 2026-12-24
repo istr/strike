@@ -44,7 +44,7 @@ func TestDialer_ResumesResolverSession(t *testing.T) {
 		IP:    primitive.IPFromAddr(target.Addr()),
 		Port:  port,
 		Trust: anchor,
-	})
+	}, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatalf("NewDialer: %v", err)
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/istr/strike/internal/clock"
 	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
+	"github.com/istr/strike/internal/endpoint"
 )
 
 // testPKI holds ephemeral certificates for TLS testing.
@@ -178,7 +179,7 @@ func startTLSTestEngine(t *testing.T, handler http.Handler, audit bool) containe
 	writePEM(t, filepath.Join(dir, "ca.crt"), pki.caCertPEM)
 
 	addr := srv.URL
-	eng, err := container.New(config.Engine{Host: addr, TLSCA: filepath.Join(dir, "ca.crt"), Audit: audit})
+	eng, err := container.New(config.Engine{Host: addr, TLSCA: filepath.Join(dir, "ca.crt"), Audit: audit}, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatalf("New(%s): %v", addr, err)
 	}
@@ -212,7 +213,7 @@ func newMTLSTestEngine(t *testing.T, handler http.Handler) container.Engine {
 		TLSCA:   filepath.Join(dir, "ca.crt"),
 		TLSCert: filepath.Join(dir, "client.crt"),
 		TLSKey:  filepath.Join(dir, "client.key"),
-	})
+	}, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatalf("New(%s): %v", addr, err)
 	}

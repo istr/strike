@@ -12,6 +12,7 @@ import (
 
 	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/transport"
 )
 
@@ -32,7 +33,7 @@ func RequireEngine(t *testing.T) container.Engine {
 	if !run {
 		t.Skip("integration tests disabled (STRIKE_INTEGRATION=0)")
 	}
-	eng, err := container.New(cfg)
+	eng, err := container.New(cfg, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatalf("container engine unreachable (%v); set STRIKE_INTEGRATION=0 to skip integration tests", err)
 	}

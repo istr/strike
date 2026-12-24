@@ -394,7 +394,7 @@ func newLiveRunContext(ctx context.Context, t *testing.T, engine container.Engin
 		t.Fatalf("validate fixture lane: %v", err)
 	}
 
-	dialer, dialerErr := transport.NewDialer(p.Resolver)
+	dialer, dialerErr := transport.NewDialer(p.Resolver, endpoint.FullAlgorithmPolicy())
 	if dialerErr != nil {
 		t.Fatalf("transport.NewDialer: %v", dialerErr)
 	}
@@ -786,7 +786,7 @@ func itestTransport(t *testing.T, caddyRoot string) http.RoundTripper {
 	if trustErr != nil {
 		t.Fatalf("registry tls anchor: %v", trustErr)
 	}
-	cfg, err := transport.BuildTLSConfig(trust)
+	cfg, err := transport.BuildTLSConfig(trust, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatalf("registry tls config: %v", err)
 	}

@@ -16,7 +16,9 @@ import (
 // a name through the lane's declared DoT resolver, dials the address that
 // resolver answered with, and verifies the presented certificate against
 // the declared name. It also probes the resolver itself, so the pre-flight
-// check and every later dial travel the same path.
+// check and every later dial travel the same path. It carries the algorithm
+// policy of the run, so every component that holds the Dialer opens and accepts
+// its connections under that policy.
 //
 // It is a value with a named contract rather than an anonymous closure
 // because a closure is what the capability looked like when the packages
@@ -26,9 +28,9 @@ import (
 // indirection disappears with it.
 //
 // The zero value is not usable; construct with NewDialer. A Dialer is safe
-// for concurrent use: it holds the declaration, the projected dial target,
-// and a session cache that is safe for concurrent use itself, and each call
-// opens its own connection.
+// for concurrent use: it holds the declaration, the projected dial target, the
+// policy, and a session cache that is safe for concurrent use itself, and each
+// call opens its own connection.
 type Dialer struct {
 	// sessions is the client session cache for the resolver dial, and the
 	// implementation of RFC 8310 section 9's requirement that a DNS client
@@ -40,14 +42,16 @@ type Dialer struct {
 	sessions tls.ClientSessionCache
 	resolver endpoint.DoT
 	target   netip.AddrPort
+	policy   endpoint.AlgorithmPolicy
 }
 
 // NewDialer returns a Dialer that resolves through the declared DoT
 // endpoint. The declaration must name an authentication domain name and an
 // IP; the IP is projected to the dial target once here rather than on every
 // query, so an unusable literal is a construction error instead of a
-// per-lookup one.
-func NewDialer(resolver endpoint.DoT) (*Dialer, error) {
+// per-lookup one. policy is what the connections of the run admit; one that
+// does not pass its Check is a construction error too.
+func NewDialer(resolver endpoint.DoT, policy endpoint.AlgorithmPolicy) (*Dialer, error) {
 	if resolver.ADN == "" {
 		return nil, errors.New("transport: dialer requires a declared resolver adn")
 	}
@@ -55,11 +59,22 @@ func NewDialer(resolver endpoint.DoT) (*Dialer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("transport: dialer: %w", err)
 	}
+	if err := policy.Check(); err != nil {
+		return nil, fmt.Errorf("transport: dialer: %w", err)
+	}
 	return &Dialer{
 		resolver: resolver,
 		target:   target,
 		sessions: tls.NewLRUClientSessionCache(1),
+		policy:   policy,
 	}, nil
+}
+
+// TLSConfig returns the configuration a TLS connection of the run starts from,
+// as the function TLSConfig does for the policy of d. The mediator accepts the
+// connections of a step container with it.
+func (d *Dialer) TLSConfig() *tls.Config {
+	return tlsConfig(d.policy)
 }
 
 // LookupHost resolves a hostname to its A and AAAA addresses via the
@@ -92,7 +107,7 @@ func (d *Dialer) DialPeer(ctx context.Context, name primitive.Host, port primiti
 		return nil, fmt.Errorf("transport: no addresses resolved for %s", name)
 	}
 	dialPort := uint16(port)
-	vc, err := DialResolved(ctx, netip.AddrPortFrom(addrs[0], dialPort), name, trust)
+	vc, err := d.DialResolved(ctx, netip.AddrPortFrom(addrs[0], dialPort), name, trust)
 	if err != nil {
 		return nil, err
 	}

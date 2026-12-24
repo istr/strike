@@ -9,8 +9,8 @@ import (
 
 	"github.com/istr/strike/internal/clock"
 	"github.com/istr/strike/internal/closer"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/testutil"
-	"github.com/istr/strike/internal/transport"
 )
 
 // TestDialResolved_HarnessDoT_INTEGRATION connects to the local
@@ -35,7 +35,7 @@ func TestDialResolved_HarnessDoT_INTEGRATION(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*clock.Second)
 	defer cancel()
-	conn, err := transport.DialResolved(ctx, netip.MustParseAddrPort("127.0.0.1:8853"), "127.0.0.1", trust)
+	conn, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(ctx, netip.MustParseAddrPort("127.0.0.1:8853"), "127.0.0.1", trust)
 	if err != nil {
 		t.Fatalf("DialResolved: %v", err)
 	}

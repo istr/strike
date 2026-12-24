@@ -47,7 +47,7 @@ func (c *identityCapture) get() (ConnectionIdentity, bool) {
 // the first one's session without the server holding state (RFC 8310 section
 // 9).
 func (d *Dialer) dialResolver(ctx context.Context) (*VerifiedConn, error) {
-	return dialVerified(ctx, d.target, d.resolver.ADN, d.resolver.Trust, d.sessions)
+	return d.dialVerified(ctx, d.target, d.resolver.ADN, d.resolver.Trust, d.sessions)
 }
 
 // dotResolver builds a net.Resolver whose dial path goes

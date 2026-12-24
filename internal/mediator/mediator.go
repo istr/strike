@@ -103,7 +103,8 @@ type Mediator struct {
 //     the SNI-allowlist gate. May be shared across mediators in
 //     the same lane run.
 //   - dialer resolves a declared peer through the lane's allowlisted DoT
-//     resolver and dials it against its declared trust anchor. Must be
+//     resolver and dials it against its declared trust anchor. The step
+//     container is accepted under its algorithm policy as well. Must be
 //     non-nil.
 func New(stepID string, peers []PeerTrust, ca *transport.EphemeralCA, dialer *transport.Dialer) (*Mediator, error) {
 	if stepID == "" {
@@ -227,7 +228,7 @@ func (m *Mediator) handleConn(ctx context.Context, raw net.Conn) {
 		}
 	}()
 
-	tlsConfig := transport.TLSConfig()
+	tlsConfig := m.dialer.TLSConfig()
 	tlsConfig.GetCertificate = m.getCertificate
 	tlsConfig.MinVersion = tls.VersionTLS13
 	clientSide := tls.Server(raw, tlsConfig)
@@ -314,7 +315,7 @@ func (m *Mediator) dialUpstream(ctx context.Context, sni string, pe peerEntry) (
 	}
 
 	dst := netip.AddrPortFrom(addrs[0], pe.port)
-	vc, err := transport.DialResolved(ctx, dst, pe.name, pe.trust)
+	vc, err := m.dialer.DialResolved(ctx, dst, pe.name, pe.trust)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("upstream dial %s: %w", dst, err)
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/istr/strike/internal/clock"
 	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
+	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/primitive"
 	"github.com/istr/strike/internal/testutil"
 )
@@ -561,7 +562,7 @@ func TestDetectSocket(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			eng, err := container.New(tt.cfg)
+			eng, err := container.New(tt.cfg, endpoint.FullAlgorithmPolicy())
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("New() error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -580,7 +581,7 @@ func TestSystemCAStoreUsedWhenNoPinnedCA(t *testing.T) {
 
 	// Configure should succeed -- it leaves RootCAs nil (= system store).
 	rt := &http.Transport{}
-	if err := cfg.Configure(rt); err != nil {
+	if err := cfg.Configure(rt, endpoint.FullAlgorithmPolicy()); err != nil {
 		t.Fatalf("Configure() error = %v", err)
 	}
 	if rt.TLSClientConfig.RootCAs != nil {
@@ -602,7 +603,7 @@ func TestPinnedCAProducesExclusivePool(t *testing.T) {
 	}
 
 	rt := &http.Transport{}
-	if err := cfg.Configure(rt); err != nil {
+	if err := cfg.Configure(rt, endpoint.FullAlgorithmPolicy()); err != nil {
 		t.Fatalf("Configure() error = %v", err)
 	}
 	if rt.TLSClientConfig.RootCAs == nil {
@@ -630,7 +631,7 @@ func TestCATrustTypeInIdentity_Pinned(t *testing.T) {
 
 func TestTCPWithoutCAUsesSystemStore(t *testing.T) {
 	// Without explicit CA, New should succeed (system store fallback).
-	eng, err := container.New(config.Engine{Host: "https://127.0.0.1:9999"})
+	eng, err := container.New(config.Engine{Host: "https://127.0.0.1:9999"}, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatalf("New should succeed with system store fallback, got: %v", err)
 	}
@@ -915,7 +916,7 @@ func TestDetectSocket_XDGRuntime(t *testing.T) {
 }
 
 func TestDetectSocket_ContainerHostOverride(t *testing.T) {
-	eng, err := container.New(config.Engine{Host: "https://custom-host:9999"})
+	eng, err := container.New(config.Engine{Host: "https://custom-host:9999"}, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -1119,7 +1120,7 @@ func TestEngineOffersContractLists(t *testing.T) {
 
 	caFile := filepath.Join(t.TempDir(), "ca.crt")
 	writePEM(t, caFile, pki.caCertPEM)
-	eng, err := container.New(config.Engine{Host: srv.URL, TLSCA: caFile})
+	eng, err := container.New(config.Engine{Host: srv.URL, TLSCA: caFile}, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -1131,4 +1132,45 @@ func TestEngineOffersContractLists(t *testing.T) {
 		t.Errorf("offered versions = %x, want %x", hello.SupportedVersions, want)
 	}
 	testutil.CheckTLSOffer(t, hello)
+}
+
+// TestEngineRefusesUnadmittedSuite pings one engine twice. The first ping learns
+// the suite the engine picks; the second runs under a policy without that suite
+// and fails by its name. An empty policy builds no engine at all.
+func TestEngineRefusesUnadmittedSuite(t *testing.T) {
+	pki := generateTestPKI(t)
+	served := make(chan uint16, 1)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		served <- r.TLS.CipherSuite
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{pki.serverCert}, MinVersion: tls.VersionTLS13}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	caFile := filepath.Join(t.TempDir(), "ca.crt")
+	writePEM(t, caFile, pki.caCertPEM)
+	cfg := config.Engine{Host: srv.URL, TLSCA: caFile}
+
+	ping := func(policy endpoint.AlgorithmPolicy) error {
+		eng, err := container.New(cfg, policy)
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		return eng.Ping(context.Background())
+	}
+	policy := endpoint.FullAlgorithmPolicy()
+	if err := ping(policy); err != nil {
+		t.Fatalf("Ping under the full policy: %v", err)
+	}
+	picked := tls.CipherSuiteName(<-served)
+	policy.TLS13CipherSuite = slices.DeleteFunc(policy.TLS13CipherSuite, func(suite endpoint.TLS13CipherSuite) bool {
+		return string(suite) == picked
+	})
+	err := ping(policy)
+	if want := "cipher suite " + picked + " is not admitted"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("Ping = %v, want an error containing %q", err, want)
+	}
+	if _, err := container.New(cfg, endpoint.AlgorithmPolicy{}); err == nil || !strings.Contains(err.Error(), "the algorithm policy admits no") {
+		t.Errorf("New with an empty policy = %v, want an error about the policy", err)
+	}
 }

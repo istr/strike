@@ -89,7 +89,7 @@ func (c *VerifiedConn) Conn() net.Conn {
 
 // BuildTLSConfig produces a *tls.Config that verifies a peer
 // against the supplied endpoint.Certificate, with the suites and groups
-// TLSConfig admits. Minimum TLS 1.2 (external peers such as public
+// policy admits. Minimum TLS 1.2 (external peers such as public
 // registries are not always 1.3-capable; see the peer-TLS-floor ADR);
 // TLS 1.3 is preferred and used whenever the peer supports it. No
 // caller-facing options; the returned config is wired for exactly the
@@ -101,18 +101,21 @@ func (c *VerifiedConn) Conn() net.Conn {
 // a certificate the declared one issued is rejected. Leaf mode relies on Go
 // accepting a certificate that is itself in the root pool; if Go stops doing
 // so, the handshake fails (ADR-056, amendment 2026-12-13).
-func BuildTLSConfig(trust endpoint.Certificate) (*tls.Config, error) {
+func BuildTLSConfig(trust endpoint.Certificate, policy endpoint.AlgorithmPolicy) (*tls.Config, error) {
 	anchor, err := trust.Parse()
 	if err != nil {
 		return nil, fmt.Errorf("transport: %w", err)
 	}
 	pool := x509.NewCertPool()
 	pool.AddCert(anchor)
-	config := TLSConfig()
+	config, err := TLSConfig(policy)
+	if err != nil {
+		return nil, err
+	}
 	config.RootCAs = pool
 	switch trust.Mode {
 	case endpoint.CertificateModeLeaf:
-		config.VerifyConnection = makeLeafVerifier(anchor.Raw)
+		config.VerifyConnection = makeLeafVerifier(anchor.Raw, config.VerifyConnection)
 	case endpoint.CertificateModeRootca:
 	default:
 		return nil, fmt.Errorf("transport: unknown trust mode: %q", trust.Mode)
@@ -121,14 +124,15 @@ func BuildTLSConfig(trust endpoint.Certificate) (*tls.Config, error) {
 }
 
 // DialResolved opens a verified TLS connection to an already-resolved
-// address and verifies the presented certificate against serverName.
+// address, under the algorithm policy of d, and verifies the presented
+// certificate against serverName. It asks no resolver.
 //
 // Routing and identity are two parameters, not one. A name cannot be
 // passed as the destination: the parameter type is what enforces that,
 // so no DNS-based routing decision can be taken here and none can be
 // taken by the standard library on this path either. Callers that hold
 // a name resolve it through the lane's declared resolver first --
-// Dialer.DialPeer does exactly that and is the usual entry point.
+// DialPeer does exactly that and is the usual entry point.
 //
 // serverName is required. It is sent as the SNI extension when it is a
 // hostname and suppressed when it is an address literal (RFC 6066), and
@@ -138,8 +142,8 @@ func BuildTLSConfig(trust endpoint.Certificate) (*tls.Config, error) {
 //
 // The context governs the dial timeout; pass a context with a deadline
 // if a timeout is desired.
-func DialResolved(ctx context.Context, dst netip.AddrPort, serverName primitive.Host, trust endpoint.Certificate) (*VerifiedConn, error) {
-	return dialVerified(ctx, dst, serverName, trust, nil)
+func (d *Dialer) DialResolved(ctx context.Context, dst netip.AddrPort, serverName primitive.Host, trust endpoint.Certificate) (*VerifiedConn, error) {
+	return d.dialVerified(ctx, dst, serverName, trust, nil)
 }
 
 // dialVerified is DialResolved plus the session cache the DoT resolver dial
@@ -147,11 +151,11 @@ func DialResolved(ctx context.Context, dst netip.AddrPort, serverName primitive.
 // a session ticket, which is the correct default for a peer no RFC obliges to
 // resume. The resolver passes its dialer-owned cache, which is what satisfies
 // RFC 8310 section 9's resumption-without-server-side-state requirement.
-func dialVerified(ctx context.Context, dst netip.AddrPort, serverName primitive.Host, trust endpoint.Certificate, sessions tls.ClientSessionCache) (*VerifiedConn, error) {
+func (d *Dialer) dialVerified(ctx context.Context, dst netip.AddrPort, serverName primitive.Host, trust endpoint.Certificate, sessions tls.ClientSessionCache) (*VerifiedConn, error) {
 	if serverName == "" {
 		return nil, errors.New("transport: dial requires a verification name")
 	}
-	config, err := BuildTLSConfig(trust)
+	config, err := BuildTLSConfig(trust, d.policy)
 	if err != nil {
 		return nil, err
 	}
@@ -174,13 +178,13 @@ func dialVerified(ctx context.Context, dst netip.AddrPort, serverName primitive.
 	return &VerifiedConn{conn: conn, identity: identity}, nil
 }
 
-// makeLeafVerifier returns a VerifyConnection callback that succeeds iff the
-// suite and the group are admitted and the leaf certificate's DER bytes equal
-// the declared anchor's. Go calls it on every connection, resumed ones
-// included, once its own verification has passed.
-func makeLeafVerifier(expected []byte) func(tls.ConnectionState) error {
+// makeLeafVerifier returns a VerifyConnection callback that succeeds iff check,
+// the callback it replaces, does and the leaf certificate's DER bytes equal the
+// declared anchor's. Go calls it on every connection, resumed ones included,
+// once its own verification has passed.
+func makeLeafVerifier(expected []byte, check func(tls.ConnectionState) error) func(tls.ConnectionState) error {
 	return func(state tls.ConnectionState) error {
-		if err := checkAlgorithms(state); err != nil {
+		if err := check(state); err != nil {
 			return err
 		}
 		if len(state.PeerCertificates) == 0 || !bytes.Equal(state.PeerCertificates[0].Raw, expected) {

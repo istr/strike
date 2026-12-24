@@ -20,7 +20,18 @@ import (
 // test if the declaration is rejected.
 func mustDialer(t *testing.T, decl endpoint.DoT) *transport.Dialer {
 	t.Helper()
-	d, err := transport.NewDialer(decl)
+	d, err := transport.NewDialer(decl, endpoint.FullAlgorithmPolicy())
+	if err != nil {
+		t.Fatalf("NewDialer: %v", err)
+	}
+	return d
+}
+
+// dialerWith returns a Dialer that dials under policy. Its declared resolver
+// has no listener, so it reaches a peer by address alone.
+func dialerWith(t *testing.T, policy endpoint.AlgorithmPolicy) *transport.Dialer {
+	t.Helper()
+	d, err := transport.NewDialer(resolverEndpoint(t, "127.0.0.1:853", testutil.AnchorTrust()), policy)
 	if err != nil {
 		t.Fatalf("NewDialer: %v", err)
 	}
@@ -53,7 +64,7 @@ func resolverEndpoint(t *testing.T, addr string, anchor endpoint.Certificate) en
 }
 
 func TestNewDialer_RejectsEmptyResolverADN(t *testing.T) {
-	_, err := transport.NewDialer(endpoint.DoT{})
+	_, err := transport.NewDialer(endpoint.DoT{}, endpoint.FullAlgorithmPolicy())
 	if err == nil {
 		t.Fatal("expected an error for a resolver declaration with no adn")
 	}
@@ -84,7 +95,7 @@ func TestNewDialer_RejectsUnusableResolverIP(t *testing.T) {
 				ADN:  testResolverADN,
 				IP:   tt.ip,
 				Port: tt.port,
-			})
+			}, endpoint.FullAlgorithmPolicy())
 			if err == nil {
 				t.Fatalf("expected error containing %q, got nil", tt.wantErr)
 			}

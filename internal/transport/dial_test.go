@@ -189,7 +189,7 @@ func TestDialResolved_LeafMatch(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
 	defer cancel()
-	conn, err := transport.DialResolved(ctx, dst, "127.0.0.1", trust)
+	conn, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(ctx, dst, "127.0.0.1", trust)
 	if err != nil {
 		t.Fatalf("DialResolved: %v", err)
 	}
@@ -242,7 +242,7 @@ func TestDialResolved_RejectsUnusableArguments(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := transport.DialResolved(context.Background(), tt.dst, tt.serverName, trust)
+			_, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(context.Background(), tt.dst, tt.serverName, trust)
 			if err == nil {
 				t.Fatalf("expected error containing %q, got nil", tt.wantErr)
 			}
@@ -306,7 +306,7 @@ func dialWantErr(t *testing.T, cert *tls.Certificate, trust endpoint.Certificate
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
 	defer cancel()
-	_, err := transport.DialResolved(ctx, dst, "127.0.0.1", trust)
+	_, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(ctx, dst, "127.0.0.1", trust)
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("err = %v, want an error containing %q", err, want)
 	}
@@ -321,7 +321,7 @@ func TestDialResolved_RootCAValid(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
 	defer cancel()
-	conn, err := transport.DialResolved(ctx, dst, "127.0.0.1", trust)
+	conn, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(ctx, dst, "127.0.0.1", trust)
 	if err != nil {
 		t.Fatalf("DialResolved: %v", err)
 	}
@@ -355,7 +355,7 @@ func TestDialResolved_RootCAWrongCA(t *testing.T) {
 	_, wrongCA := testCAAndServerCert(t, "127.0.0.1")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
 	defer cancel()
-	_, err := transport.DialResolved(ctx, dst, "127.0.0.1", wrongCA)
+	_, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(ctx, dst, "127.0.0.1", wrongCA)
 	if err == nil {
 		t.Fatal("expected CA verification error, got nil")
 	}
@@ -374,7 +374,7 @@ func TestDialResolved_RootCAWrongName(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
 	defer cancel()
-	_, err := transport.DialResolved(ctx, dst, "asked-for.example", trust)
+	_, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(ctx, dst, "asked-for.example", trust)
 	if err == nil {
 		t.Fatal("expected certificate-name error, got nil")
 	}
@@ -398,7 +398,7 @@ func TestDialResolved_OffersTLS12Floor(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
 	defer cancel()
-	conn, err := transport.DialResolved(ctx, dst, "127.0.0.1", trust)
+	conn, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(ctx, dst, "127.0.0.1", trust)
 	if err != nil {
 		t.Fatalf("DialResolved: %v", err)
 	}
@@ -433,7 +433,7 @@ func TestBuildTLSConfig_RejectsUnusableAnchor(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := transport.BuildTLSConfig(tt.trust)
+			_, err := transport.BuildTLSConfig(tt.trust, endpoint.FullAlgorithmPolicy())
 			if err == nil {
 				t.Fatalf("expected error containing %q, got nil", tt.wantErr)
 			}
@@ -476,7 +476,7 @@ func TestDialResolved_VerificationNameForms(t *testing.T) {
 
 			ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
 			defer cancel()
-			conn, err := transport.DialResolved(ctx, dst, tt.serverName, trust)
+			conn, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(ctx, dst, tt.serverName, trust)
 			if err != nil {
 				t.Fatalf("DialResolved: %v", err)
 			}
@@ -622,7 +622,7 @@ func TestDialResolved_OffersContractLists(t *testing.T) {
 			})
 			ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
 			defer cancel()
-			conn, err := transport.DialResolved(ctx, dst, "127.0.0.1", trust)
+			conn, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(ctx, dst, "127.0.0.1", trust)
 			if err != nil {
 				t.Fatalf("DialResolved: %v", err)
 			}
@@ -632,5 +632,86 @@ func TestDialResolved_OffersContractLists(t *testing.T) {
 				t.Errorf("negotiated version = %x, want %x", got, tt.version)
 			}
 		})
+	}
+}
+
+// TestDialResolved_OffersNarrowedPolicy reads the ClientHello a peer receives
+// from a dialer whose policy is narrowed: the suites of TLS 1.2 and the groups
+// are the ones the policy leaves. crypto/tls offers every suite of TLS 1.3
+// whatever the policy says; TestDialResolved_RefusesUnadmittedSuite covers those.
+func TestDialResolved_OffersNarrowedPolicy(t *testing.T) {
+	policy := endpoint.FullAlgorithmPolicy()
+	policy.TLS12CipherSuite = []endpoint.TLS12CipherSuite{endpoint.TLS12CipherSuiteTLSECDHEECDSAWITHAES256GCMSHA384}
+	policy.TLSGroup = []endpoint.TLSGroup{endpoint.TLSGroupSecp384r1}
+	cert, trust := testCertPair(t, "127.0.0.1")
+	offered := make(chan *tls.ClientHelloInfo, 1)
+	dst := startTLSServer(t, &tls.Config{
+		Certificates: []tls.Certificate{*cert},
+		MinVersion:   tls.VersionTLS12,
+		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			offered <- hello
+			return nil, nil
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
+	defer cancel()
+	conn, err := dialerWith(t, policy).DialResolved(ctx, dst, "127.0.0.1", trust)
+	if err != nil {
+		t.Fatalf("DialResolved: %v", err)
+	}
+	defer closer.Warn(conn.Conn(), "test verified conn")
+	hello := <-offered
+	wantSuites := slices.Sorted(slices.Values([]uint16{
+		tls.TLS_AES_256_GCM_SHA384, tls.TLS_AES_128_GCM_SHA256, tls.TLS_CHACHA20_POLY1305_SHA256,
+		tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+	}))
+	if got := slices.Sorted(slices.Values(hello.CipherSuites)); !slices.Equal(got, wantSuites) {
+		t.Errorf("offered suites = %x, want %x", got, wantSuites)
+	}
+	if want := []tls.CurveID{tls.CurveP384}; !slices.Equal(hello.SupportedCurves, want) {
+		t.Errorf("offered groups = %v, want %v", hello.SupportedCurves, want)
+	}
+}
+
+// TestDialResolved_RefusesUnadmittedSuite dials one TLS 1.3 server twice. The
+// first dial learns the suite the server picks. The second runs under a policy
+// without that suite: crypto/tls offers it all the same, the server picks it
+// again, and the check refuses the handshake by the name of the suite.
+func TestDialResolved_RefusesUnadmittedSuite(t *testing.T) {
+	cert, trust := testCertPair(t, "127.0.0.1")
+	dst := startTLSServer(t, &tls.Config{
+		Certificates: []tls.Certificate{*cert},
+		MinVersion:   tls.VersionTLS13,
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
+	defer cancel()
+	conn, err := dialerWith(t, endpoint.FullAlgorithmPolicy()).DialResolved(ctx, dst, "127.0.0.1", trust)
+	if err != nil {
+		t.Fatalf("DialResolved under the full policy: %v", err)
+	}
+	picked := tls.CipherSuiteName(conn.Identity().CipherSuite)
+	closer.Warn(conn.Conn(), "test verified conn")
+
+	policy := endpoint.FullAlgorithmPolicy()
+	policy.TLS13CipherSuite = slices.DeleteFunc(policy.TLS13CipherSuite, func(suite endpoint.TLS13CipherSuite) bool {
+		return string(suite) == picked
+	})
+	_, err = dialerWith(t, policy).DialResolved(ctx, dst, "127.0.0.1", trust)
+	if want := "cipher suite " + picked + " is not admitted"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want an error containing %q", err, want)
+	}
+}
+
+// TestEmptyPolicyIsRefused checks that a policy that admits nothing, which is
+// what a forgotten one is, builds neither a configuration nor a dialer.
+func TestEmptyPolicyIsRefused(t *testing.T) {
+	var empty endpoint.AlgorithmPolicy
+	_, configErr := transport.TLSConfig(empty)
+	_, anchoredErr := transport.BuildTLSConfig(testutil.AnchorTrust(), empty)
+	_, dialerErr := transport.NewDialer(resolverEndpoint(t, "127.0.0.1:853", testutil.AnchorTrust()), empty)
+	for name, err := range map[string]error{"TLSConfig": configErr, "BuildTLSConfig": anchoredErr, "NewDialer": dialerErr} {
+		if err == nil || !strings.Contains(err.Error(), "the algorithm policy admits no") {
+			t.Errorf("%s = %v, want an error about the policy", name, err)
+		}
 	}
 }

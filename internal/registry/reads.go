@@ -47,8 +47,12 @@ func (s SystemTransports) Transport(primitive.ImageRef) (http.RoundTripper, erro
 		return nil, fmt.Errorf("registry read: the default transport of go-containerregistry is a %T, want an *http.Transport", remote.DefaultTransport)
 	}
 	rt := base.Clone()
-	rt.TLSClientConfig = transport.TLSConfig()
-	rt.TLSClientConfig.RootCAs = s.Roots
+	config, err := transport.TLSConfig(endpoint.FullAlgorithmPolicy())
+	if err != nil {
+		return nil, fmt.Errorf("registry read: %w", err)
+	}
+	config.RootCAs = s.Roots
+	rt.TLSClientConfig = config
 	return rt, nil
 }
 

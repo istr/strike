@@ -75,7 +75,7 @@ func StartDoTResolver(t *testing.T, answer netip.Addr) *transport.Dialer {
 		IP:    primitive.IPFromAddr(listen.Addr()),
 		Port:  port,
 		Trust: anchor,
-	})
+	}, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		t.Fatalf("StartDoTResolver: %v", err)
 	}

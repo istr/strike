@@ -64,9 +64,11 @@ type TargetTransports struct {
 
 // NewTargetTransports returns the TargetTransports of a registry token for
 // the registry at authority, its written authority, that presents a chain
-// anchor verifies; every other registry is read through anonymous.
+// anchor verifies; every other registry is read through anonymous. No lane
+// narrows what strike verify admits, so the policy is the full one (ADR-062,
+// amendment 2026-12-24).
 func NewTargetTransports(authority string, anchor endpoint.Certificate, token lane.SecretString, anonymous SystemTransports) (TargetTransports, error) {
-	config, err := transport.BuildTLSConfig(anchor)
+	config, err := transport.BuildTLSConfig(anchor, endpoint.FullAlgorithmPolicy())
 	if err != nil {
 		return TargetTransports{}, fmt.Errorf("registry %s: %w", authority, err)
 	}

@@ -264,7 +264,7 @@ func newTLSTestEngine(t *testing.T, handler http.Handler) container.Engine {
 	}
 
 	addr := srv.URL
-	eng, engErr := container.New(config.Engine{Host: addr, TLSCA: filepath.Join(dir, "ca.crt")})
+	eng, engErr := container.New(config.Engine{Host: addr, TLSCA: filepath.Join(dir, "ca.crt")}, endpoint.FullAlgorithmPolicy())
 	if engErr != nil {
 		t.Fatalf("New(%s): %v", addr, engErr)
 	}

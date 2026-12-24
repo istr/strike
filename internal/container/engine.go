@@ -271,8 +271,10 @@ type RuntimeInfo struct {
 // New creates an Engine from the engine settings strike parsed when it
 // started. The engine address is cfg.Host, "unix:///path/to/socket" or
 // "https://host:port"; without one the socket is discovered. The address is
-// parsed once here; every consumer below receives the parsed value.
-func New(cfg config.Engine) (Engine, error) {
+// parsed once here; every consumer below receives the parsed value. policy
+// bounds the suites and groups of an https connection; a unix socket carries no
+// TLS.
+func New(cfg config.Engine, policy endpoint.AlgorithmPolicy) (Engine, error) {
 	addr := cfg.Host
 	if addr == "" {
 		var err error
@@ -285,7 +287,7 @@ func New(cfg config.Engine) (Engine, error) {
 		return nil, fmt.Errorf("container engine: %w", err)
 	}
 	tlsCfg := TLSConfig{CAFile: cfg.TLSCA, CertFile: cfg.TLSCert, KeyFile: cfg.TLSKey}
-	client, err := newHTTPClient(parsed, tlsCfg, cfg.Audit)
+	client, err := newHTTPClient(parsed, tlsCfg, policy, cfg.Audit)
 	if err != nil {
 		return nil, fmt.Errorf("container engine %s: %w", addr, err)
 	}
