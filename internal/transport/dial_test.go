@@ -595,3 +595,42 @@ func TestDialUnixSocket(t *testing.T) {
 		})
 	}
 }
+
+// TestDialResolved_OffersContractLists reads the ClientHello a peer receives:
+// it offers exactly the suites and groups of the contract. The dial completes
+// at a peer that speaks TLS 1.3 and at one that stops at TLS 1.2.
+func TestDialResolved_OffersContractLists(t *testing.T) {
+	tests := []struct {
+		name    string
+		version uint16
+	}{
+		{name: "TLS 1.3", version: tls.VersionTLS13},
+		{name: "TLS 1.2", version: tls.VersionTLS12},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cert, trust := testCertPair(t, "127.0.0.1")
+			offered := make(chan *tls.ClientHelloInfo, 1)
+			dst := startTLSServer(t, &tls.Config{
+				Certificates: []tls.Certificate{*cert},
+				MinVersion:   tls.VersionTLS12,
+				MaxVersion:   tt.version,
+				GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+					offered <- hello
+					return nil, nil
+				},
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
+			defer cancel()
+			conn, err := transport.DialResolved(ctx, dst, "127.0.0.1", trust)
+			if err != nil {
+				t.Fatalf("DialResolved: %v", err)
+			}
+			defer closer.Warn(conn.Conn(), "test verified conn")
+			testutil.CheckTLSOffer(t, <-offered)
+			if got := conn.Identity().TLSVersion; got != tt.version {
+				t.Errorf("negotiated version = %x, want %x", got, tt.version)
+			}
+		})
+	}
+}

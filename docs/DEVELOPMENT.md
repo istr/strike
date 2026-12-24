@@ -121,8 +121,9 @@ in a `SecretString` type with `String() string` returning `[REDACTED]`.
 - Signing: ECDSA P-256 via `crypto/ecdsa`. The signature format is raw
   `r||s` (32 bytes each, zero-padded), base64-encoded.
 - Key encryption: scrypt KDF with NaCl secretbox (cosign-compatible format).
-- TLS: Go stdlib defaults. Do not configure cipher suites. Do not set
-  `InsecureSkipVerify: true` (gosec G402).
+- TLS: every configuration starts from `transport.TLSConfig`, which holds the
+  suites and groups of the contract (ADR-062 D2) and checks what each
+  handshake negotiated. Do not set `InsecureSkipVerify: true` (gosec G402).
 - Constant-time comparison: use `crypto/subtle.ConstantTimeCompare` for
   comparing MACs, signatures, or other security-critical byte slices.
 

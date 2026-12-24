@@ -20,21 +20,6 @@ import (
 	"github.com/istr/strike/internal/primitive"
 )
 
-// bsiTLS12CipherSuites is the set of TLS 1.2 cipher suites strike
-// offers to external peers: the AEAD/ECDHE (Perfect Forward Secrecy)
-// suites recommended by BSI TR-02102-2 that Go's crypto/tls supports.
-// CBC suites (BSI-recommended only with Encrypt-then-MAC; Lucky-13 /
-// padding-oracle surface), AES-CCM (not implemented by Go for TLS
-// 1.2), and ChaCha20-Poly1305 (not on the BSI list) are deliberately
-// excluded. This governs the TLS 1.2 path only; Go fixes the TLS 1.3
-// suite set and ignores CipherSuites for it.
-var bsiTLS12CipherSuites = []uint16{
-	tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
-	tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
-	tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
-	tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
-}
-
 // ConnectionIdentity captures the verified peer identity from
 // a TLS handshake. Every TLS connection strike establishes
 // (DoT resolver, TLS mediator upstream, controller direct
@@ -103,12 +88,12 @@ func (c *VerifiedConn) Conn() net.Conn {
 }
 
 // BuildTLSConfig produces a *tls.Config that verifies a peer
-// against the supplied endpoint.Certificate. Minimum TLS 1.2 (external peers
-// such as public registries are not always 1.3-capable; see the
-// peer-TLS-floor ADR), with the TLS 1.2 path restricted to the BSI
-// TR-02102-2 AEAD/PFS cipher suites; TLS 1.3 is preferred and used
-// whenever the peer supports it. No caller-facing options; the
-// returned config is wired for exactly the trust mode declared.
+// against the supplied endpoint.Certificate, with the suites and groups
+// TLSConfig admits. Minimum TLS 1.2 (external peers such as public
+// registries are not always 1.3-capable; see the peer-TLS-floor ADR);
+// TLS 1.3 is preferred and used whenever the peer supports it. No
+// caller-facing options; the returned config is wired for exactly the
+// trust mode declared.
 //
 // The declared certificate is the sole root in both modes, so Go checks the
 // validity window, the server name and the key usage in both. In leaf mode
@@ -123,11 +108,8 @@ func BuildTLSConfig(trust endpoint.Certificate) (*tls.Config, error) {
 	}
 	pool := x509.NewCertPool()
 	pool.AddCert(anchor)
-	config := &tls.Config{
-		MinVersion:   tls.VersionTLS12,
-		CipherSuites: bsiTLS12CipherSuites,
-		RootCAs:      pool,
-	}
+	config := TLSConfig()
+	config.RootCAs = pool
 	switch trust.Mode {
 	case endpoint.CertificateModeLeaf:
 		config.VerifyConnection = makeLeafVerifier(anchor.Raw)
@@ -193,11 +175,14 @@ func dialVerified(ctx context.Context, dst netip.AddrPort, serverName primitive.
 }
 
 // makeLeafVerifier returns a VerifyConnection callback that succeeds iff the
-// leaf certificate's DER bytes equal the declared anchor's. Go calls it on
-// every connection, resumed ones included, once its own verification has
-// passed.
+// suite and the group are admitted and the leaf certificate's DER bytes equal
+// the declared anchor's. Go calls it on every connection, resumed ones
+// included, once its own verification has passed.
 func makeLeafVerifier(expected []byte) func(tls.ConnectionState) error {
 	return func(state tls.ConnectionState) error {
+		if err := checkAlgorithms(state); err != nil {
+			return err
+		}
 		if len(state.PeerCertificates) == 0 || !bytes.Equal(state.PeerCertificates[0].Raw, expected) {
 			return errors.New("transport: peer certificate does not match the declared leaf anchor")
 		}

@@ -217,8 +217,8 @@ The pattern recurs throughout the architecture:
 - TLS is pinned to 1.3 on every controller-side connection (engine mTLS, the
   DoT resolver); the floor drops to 1.2 only on the external-peer dial, because
   real registries cap there. The relaxation is bounded (version floor only,
-  cipher set stays GCM-only), standards-backed (BSI TR-02102-2), and carries a
-  2031 horizon.
+  every suite stays AEAD with forward secrecy), standards-backed (BSI
+  TR-02102-2), and carries a 2031 horizon.
 
 A relaxation without a named reason is a defect, not a feature: a declared
 restriction the runtime does not impose is a false anchor, and a relaxation no
