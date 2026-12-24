@@ -9,8 +9,10 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/istr/strike/internal/config"
 	"github.com/istr/strike/internal/container"
 	"github.com/istr/strike/internal/primitive"
+	"github.com/istr/strike/internal/testutil"
 )
 
 func TestPing(t *testing.T) {
@@ -575,15 +578,15 @@ func TestSystemCAStoreUsedWhenNoPinnedCA(t *testing.T) {
 		t.Error("expected IsPinned() = false when CA is empty")
 	}
 
-	// Build should succeed -- produces a config with nil RootCAs (= system store).
-	tlsCfg, err := cfg.Build()
-	if err != nil {
-		t.Fatalf("Build() error = %v", err)
+	// Configure should succeed -- it leaves RootCAs nil (= system store).
+	rt := &http.Transport{}
+	if err := cfg.Configure(rt); err != nil {
+		t.Fatalf("Configure() error = %v", err)
 	}
-	if tlsCfg.RootCAs != nil {
+	if rt.TLSClientConfig.RootCAs != nil {
 		t.Error("expected nil RootCAs (system store fallback)")
 	}
-	if tlsCfg.MinVersion != tls.VersionTLS13 {
+	if rt.TLSClientConfig.MinVersion != tls.VersionTLS13 {
 		t.Error("expected TLS 1.3 minimum")
 	}
 }
@@ -598,11 +601,11 @@ func TestPinnedCAProducesExclusivePool(t *testing.T) {
 		t.Error("expected IsPinned() = true when CA is set")
 	}
 
-	tlsCfg, err := cfg.Build()
-	if err != nil {
-		t.Fatalf("Build() error = %v", err)
+	rt := &http.Transport{}
+	if err := cfg.Configure(rt); err != nil {
+		t.Fatalf("Configure() error = %v", err)
 	}
-	if tlsCfg.RootCAs == nil {
+	if rt.TLSClientConfig.RootCAs == nil {
 		t.Error("expected non-nil RootCAs (pinned CA pool)")
 	}
 }
@@ -1093,4 +1096,39 @@ func TestContainerRun_WaitAbortedForcesRemove(t *testing.T) {
 	case <-deadline.Done():
 		t.Fatal("no container removal reached the engine after the wait was aborted")
 	}
+}
+
+// TestEngineOffersContractLists reads the ClientHello an engine receives over
+// TCP: it offers TLS 1.3 alone, with the suites and groups of the contract.
+func TestEngineOffersContractLists(t *testing.T) {
+	pki := generateTestPKI(t)
+	offered := make(chan *tls.ClientHelloInfo, 1)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = &tls.Config{
+		Certificates: []tls.Certificate{pki.serverCert},
+		MinVersion:   tls.VersionTLS12,
+		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			offered <- hello
+			return nil, nil
+		},
+	}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+
+	caFile := filepath.Join(t.TempDir(), "ca.crt")
+	writePEM(t, caFile, pki.caCertPEM)
+	eng, err := container.New(config.Engine{Host: srv.URL, TLSCA: caFile})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if pingErr := eng.Ping(context.Background()); pingErr != nil {
+		t.Fatalf("Ping: %v", pingErr)
+	}
+	hello := <-offered
+	if want := []uint16{tls.VersionTLS13}; !slices.Equal(hello.SupportedVersions, want) {
+		t.Errorf("offered versions = %x, want %x", hello.SupportedVersions, want)
+	}
+	testutil.CheckTLSOffer(t, hello)
 }

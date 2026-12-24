@@ -2,6 +2,7 @@ package registry_test
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"io"
 	"net/http"
@@ -337,43 +338,50 @@ func TestReadsDeployTargetCarriesCredential(t *testing.T) {
 	}
 }
 
-// TestSystemTransports pins that strike verify reads through
-// go-containerregistry's default transport, and that roots a test hands in
-// replace the system roots: a chain to them verifies, and with the system
-// roots the same server is refused.
+// TestSystemTransports pins how strike verify reads without a registry token:
+// as go-containerregistry's default transport does, its timeouts included, but
+// with the suites and groups of the contract. Roots a test hands in replace the
+// system roots: a chain to them verifies, and with the system roots the same
+// server is refused.
 func TestSystemTransports(t *testing.T) {
 	ref := primitive.NewImageRef("images.example.com/x@sha256:" + strings.Repeat("ab", 32))
-	rt, err := registry.SystemTransports{}.Transport(ref)
-	if err != nil {
-		t.Fatalf("Transport: %v", err)
+	offered := make(chan *tls.ClientHelloInfo, 2)
+	srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+	srv.TLS = &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			offered <- hello
+			return nil, nil
+		},
 	}
-	if rt != remote.DefaultTransport {
-		t.Errorf("Transport = %v, want remote.DefaultTransport", rt)
-	}
-
-	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(srv.Certificate())
-	get := func(rt http.RoundTripper) error {
-		req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/v2/", http.NoBody)
-		if reqErr != nil {
-			t.Fatalf("request: %v", reqErr)
+	get := func(s registry.SystemTransports) error {
+		rt, err := s.Transport(ref)
+		if err != nil {
+			t.Fatalf("Transport: %v", err)
 		}
-		resp, rtErr := rt.RoundTrip(req)
-		if rtErr != nil {
-			return rtErr
+		if ht, ok := rt.(*http.Transport); !ok || ht.TLSHandshakeTimeout == 0 {
+			t.Errorf("Transport = %T, want an *http.Transport with a handshake timeout", rt)
+		}
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/v2/", http.NoBody)
+		if err != nil {
+			t.Fatalf("request: %v", err)
+		}
+		resp, err := rt.RoundTrip(req)
+		if err != nil {
+			return err
 		}
 		return resp.Body.Close()
 	}
-	pinned, err := registry.SystemTransports{Roots: roots}.Transport(ref)
-	if err != nil {
-		t.Fatalf("Transport with roots: %v", err)
+	if err := get(registry.SystemTransports{Roots: roots}); err != nil {
+		t.Errorf("read under the handed-in roots: %v", err)
 	}
-	if getErr := get(pinned); getErr != nil {
-		t.Errorf("read under the handed-in roots: %v", getErr)
-	}
-	if getErr := get(remote.DefaultTransport); getErr == nil {
+	testutil.CheckTLSOffer(t, <-offered)
+	if err := get(registry.SystemTransports{}); err == nil {
 		t.Error("the system roots accepted the test server's self-signed chain")
 	}
+	testutil.CheckTLSOffer(t, <-offered)
 }

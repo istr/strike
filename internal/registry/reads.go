@@ -2,7 +2,6 @@ package registry
 
 import (
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -28,27 +27,29 @@ type Transports interface {
 	Transport(ref primitive.ImageRef) (http.RoundTripper, error)
 }
 
-// SystemTransports reads anonymously through the system resolver. With Roots
-// nil it reads through go-containerregistry's default transport and the
-// system roots, which is how strike verify reads without a registry token;
-// a lane run never does (ADR-029 amendment 2026-11-06, ADR-041 amendment
-// 2026-11-08). Roots, when set, replaces the system roots as the roots every
-// chain is verified against. Production leaves it nil; a test sets it to a
-// local CA its registry chains to, so the anonymous path runs over TLS
-// without that CA in the system store.
+// SystemTransports reads anonymously through the system resolver, with the
+// suites and groups of the contract (ADR-062, amendment 2026-12-24) and
+// otherwise as go-containerregistry's default transport does, its timeouts
+// included. With Roots nil it verifies against the system roots, which is how
+// strike verify reads without a registry token; a lane run never does (ADR-029
+// amendment 2026-11-06, ADR-041 amendment 2026-11-08). Roots, when set,
+// replaces the system roots as the roots every chain is verified against.
+// Production leaves it nil; a test sets it to a local CA its registry chains
+// to, so the anonymous path runs over TLS without that CA in the system store.
 type SystemTransports struct {
 	Roots *x509.CertPool
 }
 
 // Transport implements Transports.
 func (s SystemTransports) Transport(primitive.ImageRef) (http.RoundTripper, error) {
-	if s.Roots == nil {
-		return remote.DefaultTransport, nil
+	base, ok := remote.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil, fmt.Errorf("registry read: the default transport of go-containerregistry is a %T, want an *http.Transport", remote.DefaultTransport)
 	}
-	return &http.Transport{
-		Proxy:           http.ProxyFromEnvironment,
-		TLSClientConfig: &tls.Config{RootCAs: s.Roots, MinVersion: tls.VersionTLS12},
-	}, nil
+	rt := base.Clone()
+	rt.TLSClientConfig = transport.TLSConfig()
+	rt.TLSClientConfig.RootCAs = s.Roots
+	return rt, nil
 }
 
 // Reads is the registry read capability of one lane run (ADR-029 amendment

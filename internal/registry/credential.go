@@ -1,7 +1,6 @@
 package registry
 
 import (
-	"crypto/tls"
 	"fmt"
 	"net/http"
 
@@ -58,9 +57,8 @@ func (t credentialTransport) RoundTrip(req *http.Request) (*http.Response, error
 // registry, a trust root elsewhere included, goes through anonymous, the
 // transports every read of verify goes through without a credential.
 type TargetTransports struct {
-	config    *tls.Config
+	target    http.RoundTripper
 	anonymous SystemTransports
-	token     lane.SecretString
 	authority string
 }
 
@@ -72,7 +70,9 @@ func NewTargetTransports(authority string, anchor endpoint.Certificate, token la
 	if err != nil {
 		return TargetTransports{}, fmt.Errorf("registry %s: %w", authority, err)
 	}
-	return TargetTransports{config: config, anonymous: anonymous, token: token, authority: authority}, nil
+	base := &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: config}
+	target := transport.HTTPSOnly(CredentialTransport(base, authority, token))
+	return TargetTransports{target: target, anonymous: anonymous, authority: authority}, nil
 }
 
 // Transport implements Transports.
@@ -85,6 +85,5 @@ func (t TargetTransports) Transport(ref primitive.ImageRef) (http.RoundTripper, 
 	if nameRef.Context().RegistryStr() != t.authority {
 		return t.anonymous.Transport(ref)
 	}
-	base := &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: t.config}
-	return transport.HTTPSOnly(CredentialTransport(base, t.authority, t.token)), nil
+	return t.target, nil
 }

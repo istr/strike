@@ -115,6 +115,14 @@ linters:
           msg: "use a dial helper of internal/transport (CODE-STYLE.md#controlplane-egress-dials)"
         - pattern: 'ssh\.Dial$'
           msg: "use a dial helper of internal/transport (CODE-STYLE.md#controlplane-egress-dials)"
+        # Every TLS configuration starts from transport.TLSConfig, which holds
+        # the suites and groups of the contract (ADR-062 D2). The default
+        # transports and the shorthand functions bring a configuration of
+        # their own.
+        - pattern: '^tls\.Config$'
+          msg: "start from the construction of internal/transport (CODE-STYLE.md#tls-config-origin)"
+        - pattern: '^(http\.(DefaultTransport|DefaultClient|Get|Head|Post|PostForm)|remote\.DefaultTransport)$'
+          msg: "it skips the TLS policy (CODE-STYLE.md#tls-config-origin)"
         # Build payload never transits the controller filesystem: OCI layouts
         # and step content are assembled and read in memory (ADR-035).
         - pattern: 'os\.(MkdirTemp|CreateTemp|TempDir|WriteFile|OpenFile|MkdirAll|Mkdir|Create)\b'
@@ -175,6 +183,31 @@ linters:
         linters:
           - forbidigo
         text: "net\\.Dial|net\\.Dialer|ssh\\.Dial"
+      # internal/transport holds the construction of a TLS configuration; tests
+      # and the test scaffolding configure servers and clients of their own.
+      - path: internal/transport/
+        linters:
+          - forbidigo
+        text: "tls\\.Config"
+      - path: internal/testutil
+        linters:
+          - forbidigo
+        text: "tls\\.Config"
+      - path: _test\.go
+        linters:
+          - forbidigo
+        text: "tls\\.Config|http\\.(Default|Get|Head|Post)"
+      # strike verify copies the default transport for its timeouts and sets
+      # the TLS configuration of the copy.
+      - path: internal/registry/reads\.go
+        linters:
+          - forbidigo
+        text: "remote\\.DefaultTransport"
+      # The upgrade tool is no part of strike.
+      - path: tools/upgrade/main\.go
+        linters:
+          - forbidigo
+        text: "http\\.DefaultClient"
       # Test files and test scaffolding legitimately write to a t.TempDir()
       # root; the host-payload rule governs production code.
       - path: _test\.go

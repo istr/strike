@@ -80,12 +80,8 @@ func newHTTPClient(addr engineAddress, tlsCfg TLSConfig, audit bool) (*http.Clie
 		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return nettransport.DialUnixSocket(ctx, sockPath)
 		}
-	} else {
-		tc, err := tlsCfg.Build()
-		if err != nil {
-			return nil, fmt.Errorf("engine TLS: %w", err)
-		}
-		transport.TLSClientConfig = tc
+	} else if err := tlsCfg.Configure(transport); err != nil {
+		return nil, fmt.Errorf("engine TLS: %w", err)
 	}
 
 	var rt http.RoundTripper = transport

@@ -6,9 +6,11 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"os"
 
 	"github.com/istr/strike/internal/primitive"
+	nettransport "github.com/istr/strike/internal/transport"
 )
 
 // TLSConfig holds paths for TLS configuration.
@@ -35,24 +37,23 @@ func (c TLSConfig) HasClientCert() bool {
 	return c.CertFile != "" && c.KeyFile != ""
 }
 
-// Build constructs a tls.Config. TLS 1.3 is the minimum version.
-// If CAFile is set, only that CA is trusted (pinned mode). Otherwise the
-// system CA store is used. Client authentication is added only if CertFile
-// and KeyFile are both set.
-func (c TLSConfig) Build() (*tls.Config, error) {
-	cfg := &tls.Config{
-		MinVersion: tls.VersionTLS13,
-	}
+// Configure sets the TLS configuration of t: the suites and groups of the
+// contract (ADR-062 D2) with TLS 1.3 as the minimum version. If CAFile is set,
+// only that CA is trusted (pinned mode). Otherwise the system CA store is used.
+// Client authentication is added only if CertFile and KeyFile are both set.
+func (c TLSConfig) Configure(t *http.Transport) error {
+	cfg := nettransport.TLSConfig()
+	cfg.MinVersion = tls.VersionTLS13
 
 	if c.CAFile != "" {
 		// Explicit CA -- exclusive pool (pinned mode).
 		caCert, err := os.ReadFile(c.CAFile)
 		if err != nil {
-			return nil, fmt.Errorf("read CA certificate: %w", err)
+			return fmt.Errorf("read CA certificate: %w", err)
 		}
 		caPool := x509.NewCertPool()
 		if !caPool.AppendCertsFromPEM(caCert) {
-			return nil, fmt.Errorf("no valid certificates found in %s", c.CAFile)
+			return fmt.Errorf("no valid certificates found in %s", c.CAFile)
 		}
 		cfg.RootCAs = caPool
 	}
@@ -61,12 +62,13 @@ func (c TLSConfig) Build() (*tls.Config, error) {
 	if c.HasClientCert() {
 		cert, certErr := tls.LoadX509KeyPair(c.CertFile, c.KeyFile)
 		if certErr != nil {
-			return nil, fmt.Errorf("load client certificate: %w", certErr)
+			return fmt.Errorf("load client certificate: %w", certErr)
 		}
 		cfg.Certificates = []tls.Certificate{cert}
 	}
 
-	return cfg, nil
+	t.TLSClientConfig = cfg
+	return nil
 }
 
 // CertFingerprint computes the SHA-256 fingerprint of a DER-encoded

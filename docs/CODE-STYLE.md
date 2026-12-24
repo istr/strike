@@ -716,6 +716,51 @@ rule to allow test-side dials. No production-code exceptions remain.
 
 ---
 
+## Every TLS configuration starts from `internal/transport` `tls-config-origin`
+
+**Rule.** Non-test code takes a TLS configuration from
+`transport.TLSConfig`, or from `transport.BuildTLSConfig` when it holds a
+declared anchor, and sets its own fields on the result. Outside
+`internal/transport` it does not name `tls.Config`, and it uses neither the
+default transports and clients of `net/http` and go-containerregistry nor the
+shorthand functions `http.Get`, `http.Head`, `http.Post` and `http.PostForm`.
+
+**Bad.**
+
+```go
+rt := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13}}
+```
+
+**Good.**
+
+```go
+config := transport.TLSConfig()
+config.RootCAs = roots
+rt := &http.Transport{TLSClientConfig: config}
+```
+
+**Rationale.** `transport.TLSConfig` holds the suites and groups strike admits
+and the check of what a handshake negotiated (ADR-062 D2, D7). A configuration
+built elsewhere, a library default included, leaves both out without an error.
+
+**Enforced by.** `forbidigo` rules in `.golangci.yml`. The rules match names,
+so they do not see an `http.Transport` that sets neither `TLSClientConfig` nor
+`DialTLSContext`, nor `crypto/tls` imported under another name.
+
+**Discovery.**
+
+```
+grep -rn -A8 'http\.Transport{' --include='*.go' | grep -v _test.go
+```
+
+Every match sets `TLSClientConfig` or `DialTLSContext`, or dials a Unix socket.
+
+**Exception.** `internal/registry/reads.go` copies the default transport of
+go-containerregistry for its timeouts and replaces the TLS configuration of
+the copy. Tests, `internal/testutil` and `tools/upgrade` are excluded.
+
+---
+
 ## Comments are self-contained; cross-references are ADRs and claim ids only `self-contained-comments`
 
 **Rule.** A comment must be fully understandable from the codebase alone, with

@@ -8,8 +8,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/google/go-containerregistry/pkg/v1/remote"
-
 	"github.com/istr/strike/internal/endpoint"
 	"github.com/istr/strike/internal/lane"
 	"github.com/istr/strike/internal/primitive"
@@ -90,8 +88,8 @@ func TestCredentialTransport(t *testing.T) {
 // token (ADR-041 amendment 2026-11-08): a read of the target authority
 // carries the bearer and verifies the target against the declared anchor,
 // so a target that presents another chain is refused; a read of any other
-// registry is anonymous through go-containerregistry's default transport; an
-// anchor of no known mode is refused when the transports are built.
+// registry goes through the anonymous transports; an anchor of no known mode
+// is refused when the transports are built.
 func TestTargetTransports(t *testing.T) {
 	const token = "header.payload.signature"
 	var (
@@ -153,8 +151,8 @@ func TestTargetTransports(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Transport of another registry: %v", err)
 	}
-	if rt != remote.DefaultTransport {
-		t.Errorf("Transport of another registry = %v, want remote.DefaultTransport", rt)
+	if _, ok := rt.(*http.Transport); !ok {
+		t.Errorf("Transport of another registry is a %T, want the *http.Transport of the anonymous reads", rt)
 	}
 	if _, err := pinned.Transport(primitive.NewImageRef("Not A Reference")); err == nil {
 		t.Error("Transport accepted a malformed reference")
