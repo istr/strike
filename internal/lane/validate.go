@@ -72,7 +72,7 @@ func validateDeclarations(p *Lane) error {
 	if err := validateDeployPresence(p); err != nil {
 		return err
 	}
-	if err := validateDeployMethodImplemented(p); err != nil {
+	if err := validateDeployImplemented(p); err != nil {
 		return err
 	}
 	if err := validateResolver(p); err != nil {
@@ -750,13 +750,14 @@ func validateDeployPresence(p *Lane) error {
 	return fmt.Errorf("lane %q: no deploy step; a lane must declare at least one deploy step", p.Name)
 }
 
-// validateDeployMethodImplemented rejects a declared deploy method that has no
-// execution path. The kubernetes method is a control-plane act against the
-// cluster API (ADR-054); its container-based implementation was removed and the
-// replacement is not built. Rejecting here rather than at run time means the
-// author learns it from `strike validate`, and the method keeps its schema arm
-// and its dispatch so the rebuild reuses both unchanged.
-func validateDeployMethodImplemented(p *Lane) error {
+// validateDeployImplemented rejects a deploy declaration that has no execution
+// path. The kubernetes method is a control-plane act against the cluster API
+// (ADR-054); its container-based implementation was removed and the replacement
+// is not built. An ssh peer of a capture has no path either: the capture
+// container gets no route to the SSH front (ADR-033, ADR-051). Rejecting here
+// rather than at run time means the author learns it from `strike validate`,
+// and both keep their schema arm so that an implementation reuses it unchanged.
+func validateDeployImplemented(p *Lane) error {
 	for _, s := range p.Steps {
 		if s.Deploy == nil {
 			continue
@@ -764,6 +765,15 @@ func validateDeployMethodImplemented(p *Lane) error {
 		if _, ok := s.Deploy.Method.(DeployKubernetes); ok {
 			return fmt.Errorf(
 				"step %q: kubernetes deploy method is not yet implemented", s.ID)
+		}
+		for _, c := range s.Deploy.Captures() {
+			for _, peer := range c.Peers {
+				if _, ok := peer.(endpoint.SSH); ok {
+					return fmt.Errorf(
+						"step %q capture %q peer %q: ssh peers of a capture are not yet implemented",
+						s.ID, c.ID, peer.Addr().Authority())
+				}
+			}
 		}
 	}
 	return nil
@@ -895,8 +905,8 @@ func checkTrustAnchor(c endpoint.Certificate, where string) error {
 // blob carries against its keyType (ADR-038, amendment 2026-12-20), as
 // validateTrustAnchors decodes every TLS anchor. It then checks that the lane
 // admits a host key algorithm for the declared keys of the peer (ADR-062 D6):
-// without one, no handshake with the peer can succeed. A lane declares SSH peers
-// on its steps only.
+// without one, no handshake with the peer can succeed. The walk covers the steps
+// alone: validateDeployImplemented has refused an ssh peer of a capture.
 func validateHostKeys(p *Lane) error {
 	admitted := p.Algorithm.Policy().SSHHostKey
 	for _, s := range p.Steps {

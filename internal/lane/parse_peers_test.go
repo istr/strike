@@ -61,6 +61,7 @@ func TestParse_PeersReject(t *testing.T) {
 		{"invalid_ssh_rsa_key_too_short.yaml", "RSA key has 2048 bits"},
 		{"invalid_ssh_key_with_pem_armor.yaml", "key"},
 		{"invalid_ssh_hashed_known_hosts.yaml", "key"},
+		{"invalid_ssh_capture_peer.yaml", `step "deploy" capture "probe" peer "git.example.com": ssh peers of a capture are not yet implemented`},
 	}
 
 	// Sanity: every invalid_*.yaml on disk must be in the table.
