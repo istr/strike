@@ -6,8 +6,8 @@
 //
 // Architectural decisions: see docs/ADR-028-step-container-egress-mediation.md,
 // "Decision" (NetworkCapsule aggregate) and "Universal mediation, no escape
-// hatches" (universal capsule; no network-mode switch), and docs/ADR-033 for
-// SSH peer egress.
+// hatches" (universal capsule; no network-mode switch), and
+// docs/ADR-038-protocol-mediated-ssh.md for SSH peers.
 package capsule
 
 import (
@@ -55,11 +55,11 @@ const (
 // shared loopback never collides.
 var loopbackV4 = netip.AddrFrom4([4]byte{127, 0, 0, 1})
 
-// Records aggregates the per-step records the capsule collects for
-// attestation: DNS queries, mediated TLS connections, and SSH forward
-// attempts. Wiring these into the signed deploy attestation envelope
-// (the per-peer connections surface) is an open follow-up tracked in
-// docs/ADR-033 and ADR-028.
+// Records aggregates the per-step records the capsule collects: DNS
+// queries, mediated TLS connections, and SSH connections with the
+// refusals of the front. The deploy attestation seals the peers of the
+// allowed connections, one entry per peer (ADR-028, amendment
+// 2026-12-13; ADR-038 D7).
 type Records struct {
 	DNS         []resolver.QueryRecord
 	Connections []mediator.ConnectionRecord
@@ -111,6 +111,11 @@ const (
 //   - peers enumerates the HTTPS peers the step may reach. Their
 //     hosts become the resolver's allowlist; their full trust
 //     configs become the mediator's peer map.
+//   - sshTargets enumerates the SSH peers the step may reach. Their
+//     hosts join the resolver's allowlist.
+//   - frontHostPort is the host port of the SSH front, which the
+//     container reaches on port 22 (ADR-038 D5). Required when
+//     sshTargets is not empty.
 //   - agentSock is the host ssh-agent socket the SSH peers
 //     authenticate through, read once when the run started
 //     (ADR-038 D3). Required when sshTargets is not empty.

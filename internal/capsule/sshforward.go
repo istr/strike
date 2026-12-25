@@ -17,16 +17,15 @@ import (
 )
 
 // defaultSSHPort is the upstream port the capsule dials when an SSH
-// target host carries no explicit port.
+// target sets no port.
 const defaultSSHPort uint16 = 22
 
 // SSHTarget is one SSH peer the capsule connects to: the declared upstream
-// host (added to the resolver allowlist and resolved via the DoT resolver,
-// the port suffix being the upstream port, default 22) and the peer's
-// declared host keys. HostKeys are the lane's known_hosts entries for this
-// peer ("<keyType> <base64>" lines, no host prefix); the capsule pins them
-// when it dials the peer (the front, not the container, now validates the
-// peer -- ADR-038 D5, left-to-right dialing).
+// host (added to the resolver allowlist and resolved via the DoT resolver)
+// and port, and the peer's declared host keys. HostKeys are the lane's
+// known_hosts entries for this peer ("<keyType> <base64>" lines, no host
+// prefix); the capsule pins them when it dials the peer, so the capsule, not
+// the container, verifies the peer (ADR-038 D5, left-to-right dialing).
 type SSHTarget struct {
 	Host     primitive.Host
 	HostKeys []string
@@ -76,13 +75,12 @@ type SSHConnectionRecord struct {
 }
 
 // sshForwarder holds the per-SSH-peer state the capsule needs to dial that
-// peer on behalf of the front (ADR-038 D5): the resolved upstream host and
+// peer on behalf of the front (ADR-038 D5): the declared upstream host and
 // port, the lane dialer it resolves the peer through, the live outbound
-// clients, and the connection records. It no longer relays raw TCP -- the
-// front terminates SSH and the capsule re-originates via BridgePeer. Only
-// the resolve half of the dialer is used: the SSH hop is verified by
-// known-hosts pinning, not by TLS. (Name retained pending the naming
-// consistency pass.)
+// clients, and the connection records. The front terminates the SSH of the
+// container, and BridgePeer opens the connection to the peer. Only the
+// resolve half of the dialer is used: the SSH hop is verified by known-hosts
+// pinning, not by TLS.
 type sshForwarder struct {
 	dialer  *transport.Dialer
 	stepID  string

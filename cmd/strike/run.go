@@ -964,10 +964,9 @@ func (rc *runContext) stopCapsules() {
 }
 
 // startCapsule constructs and starts a NetworkCapsule for one container
-// unit, on kernel-assigned loopback ports. Every
-// container unit gets a capsule: peer-less units get an empty allowlist
-// (resolver denies every name, mediator denies every SNI), which
-// replaces the former --network=none.
+// unit, on kernel-assigned loopback ports. Every container unit gets a
+// capsule, never --network=none: peer-less units get an empty allowlist
+// (resolver denies every name, mediator denies every SNI).
 func (rc *runContext) startCapsule(ctx context.Context, name, safeName string, peers []endpoint.Endpoint) (*capsule.NetworkCapsule, error) {
 	httpsPeers := httpsPeersOf(peers)
 	peerTrusts := make([]mediator.PeerTrust, len(httpsPeers))

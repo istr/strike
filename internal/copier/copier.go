@@ -1,6 +1,6 @@
-// Package copier provides full- and half-duplex byte forwarding with
-// expected-close filtering. Intended for socket-forwarding goroutines
-// (typical SSH-agent shape) where io.Copy returns "use of closed
+// Package copier provides half-duplex byte forwarding with
+// expected-close filtering. Intended for goroutines that forward one
+// direction of a connection, where io.Copy returns "use of closed
 // connection" on shutdown and that is not a real failure.
 package copier
 

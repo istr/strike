@@ -62,7 +62,7 @@ func TestStart_FailsClosed(t *testing.T) {
 		}
 	}()
 
-	// The front now terminates SSH. A raw TCP client that does not complete
+	// The front terminates SSH. A raw TCP client that does not complete
 	// the SSH handshake receives the server's version banner. The server
 	// then blocks waiting for the client's version; set a short deadline so
 	// the test does not hang. After the deadline the connection is closed;

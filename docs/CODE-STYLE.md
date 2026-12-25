@@ -436,7 +436,7 @@ in `docs/FIELDALIGNMENT.md#discovery` prints it.
 ---
 ## `io.Copy` goroutines use `copier.Forward` `copier-helpers`
 
-**Rule.** Half-duplex forwarding (typical SSH-agent shape) goes through
+**Rule.** Half-duplex forwarding, one direction of a connection, goes through
 `internal/copier.Forward`. The helper handles `io.Copy`, half-close, and
 expected-close error filtering in one place.
 
@@ -454,7 +454,7 @@ go func() {
 **Good.**
 
 ```go
-go copier.Forward(upstream, client, "ssh agent forward up")
+go copier.Forward(upstream, client, "client to upstream")
 ```
 
 **The helper.**

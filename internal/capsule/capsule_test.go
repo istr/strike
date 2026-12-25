@@ -883,7 +883,7 @@ func TestCapsule_SSHForward_PastaArgs(t *testing.T) {
 	if !frontFound {
 		t.Errorf("PastaArgs %v does not contain -T 22:40000", args)
 	}
-	// No per-peer SSH forward (former container-port base 2200) must remain.
+	// The front is the only SSH path: no forward for a single peer.
 	for i, a := range args {
 		if a == "-T" && i+1 < len(args) && strings.HasPrefix(args[i+1], "2200:") {
 			t.Errorf("PastaArgs %v still contains a per-peer SSH forward", args)

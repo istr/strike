@@ -170,16 +170,18 @@ import (
 	// peers are the step's container-egress trust contracts (ADR-029): each
 	// declares a destination the step container may reach during execution,
 	// with the trust anchor strike uses to verify that destination's identity.
-	// HTTPS peers are mediated through the per-step TLS mediator (ADR-028), so
-	// the container's egress is restricted to declared peers and their
-	// connections are attested; SSH peers get known_hosts injection and
-	// ssh-agent-proxy forwarding (ADR-024, ADR-025), with egress restricted to
-	// declared peers via per-peer capsule forwards (ADR-033). There is no OCI
-	// peer: the step's own image is pulled controller-side and verified against
-	// its pinned digest, and a container that itself performs registry
-	// operations declares the registry as an HTTPS peer (ADR-029). An absent
-	// list yields an empty-allowlist capsule that permits no egress (ADR-033).
-	// Peers flow into the deploy attestation.
+	// The container reaches its declared peers alone, and only through strike.
+	// An HTTPS peer is reached through the per-step TLS mediator (ADR-028). An
+	// SSH peer is reached through the SSH front, which ends the container's
+	// connection and admits git commands alone; strike opens its own connection
+	// to the peer, checks it against the declared host keys and authenticates
+	// with the host's ssh-agent, so no key and no agent socket reaches the
+	// container (ADR-038). There is no OCI peer: the step's own image is pulled
+	// controller-side and verified against its pinned digest, and a container
+	// that itself performs registry operations declares the registry as an
+	// HTTPS peer (ADR-029). An absent list yields an empty-allowlist capsule
+	// that permits no egress (ADR-033). The deploy attestation records the
+	// declared peers and the peers strike observed.
 	peers?: [endpoint.#Endpoint, ...endpoint.#Endpoint] @go(Peers)
 	// forceRun: when true, strike bypasses the cache check
 	// and runs the step unconditionally. The explicit escape
@@ -442,7 +444,9 @@ import (
 	image:   primitive.#ImageRef   @go(Image)
 	command: [string, ...string]   @go(Command)
 	// peers bound the capture container's egress as #Step.peers bounds a
-	// step's (ADR-029, ADR-033).
+	// step's (ADR-029, ADR-033). They are https peers alone: strike refuses
+	// an ssh peer when it validates the lane, because a capture has no route
+	// to the SSH front (ADR-051 D5).
 	peers?:  [endpoint.#Endpoint, ...endpoint.#Endpoint] @go(Peers)
 	mounts?: [#CaptureMount, ...#CaptureMount]           @go(Mounts)
 }

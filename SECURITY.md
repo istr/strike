@@ -67,8 +67,12 @@ can attest:
   by its own action: declared lane scalars, the published artifact's digest
   and signature, control-plane-generated SBOM, front-observed peer identity,
   Rekor-anchored timestamps. Other links (build provenance, egress
-  completeness, intra-run handoffs, runtime state) are recorded but marked as
-  engine-dependent, sound only to a verifier who trusts the engine.
+  completeness, intra-run handoffs, runtime state, which step reached a peer)
+  are recorded but marked as engine-dependent, sound only to a verifier who
+  trusts the engine. strike has no check of its own on the isolation between
+  containers: if it breaks, a connection can be attributed to the wrong step,
+  but the observed identity of the peer stays verified
+  ([ADR-038](docs/ADR-038-protocol-mediated-ssh.md) D5).
 - **End-to-end** -- engine in the same trust domain as the control plane
   (local rootless, or remote with engine TCB attested via TEE). All links
   close; the chain from signed source to deployment outcome is sound.
@@ -159,10 +163,10 @@ them further with its field `algorithm`, and nothing widens them
 
 **A01 Broken Access Control** -- Step containers run with `--cap-drop=ALL`,
 `--read-only`, and `--security-opt=no-new-privileges`. Networking is a
-per-step `pasta` capsule whose egress passes through strike's mediator; a
-step with no declared peers gets an empty allowlist and no connection
-succeeds. Output directories are mounted with `noexec,nosuid`. Inputs are
-read-only.
+per-step `pasta` capsule whose egress passes through strike's TLS mediator
+or, for an SSH peer, its SSH front; a step with no declared peers gets an
+empty allowlist and no connection succeeds. Output directories are mounted
+with `noexec,nosuid`. Inputs are read-only.
 
 **A05 Security Misconfiguration** -- The hardened security profile is
 expressed as `container.RunOpts` fields in `internal/executor/podman.go`
@@ -180,19 +184,23 @@ strike is designed with a minimal attack surface:
 - **No subprocess execution** -- zero `exec.Command` calls, zero `os/exec` imports. All operations use the container Engine REST API over Unix socket.
 - **No root** -- runs entirely under rootless podman.
 - **No network by default** -- every step runs under a capsule whose
-  egress passes through strike's mediator ([ADR-028](docs/ADR-028-step-container-egress-mediation.md),
-  [ADR-033](docs/ADR-033-ssh-peer-egress-and-unified-mediation.md)). A step that
-  declares no peer gets an empty allowlist, and the mediator refuses
-  every SNI on that connection. A step with a declared peer list is
+  egress passes through strike's TLS mediator ([ADR-028](docs/ADR-028-step-container-egress-mediation.md),
+  [ADR-033](docs/ADR-033-ssh-peer-egress-and-unified-mediation.md)) or, for an
+  SSH peer, its SSH front ([ADR-038](docs/ADR-038-protocol-mediated-ssh.md)).
+  A step that declares no peer gets an empty allowlist, and the mediator
+  refuses every SNI on that connection. A step with a declared peer list is
   admitted only against the trust anchor each entry carries; see
   [ADR-022](docs/ADR-022-network-opt-in-as-peer-list.md). Trust anchors
   are recorded in the deploy attestation for audit. Enforcement is
-  mediated for both peer protocols: SSH peers have known_hosts and
-  ssh-agent-proxy enforcement (ADR-024, ADR-025); HTTPS peers are
-  admitted per connection against the declared certificate anchor by
-  the mediator itself, not by a kernel-level network on/off switch. A
-  verifier reading the attestation sees what the lane author declared
-  and what the mediator actually admitted.
+  mediated for both peer protocols, not a kernel-level network on/off
+  switch. The mediator admits an HTTPS peer per connection against the
+  declared certificate anchor. The SSH front ends the SSH connection of
+  the container and admits git commands alone; strike opens its own
+  connection to the peer, checks it against the declared host keys and
+  authenticates with the host's ssh-agent, so no key and no agent socket
+  reaches the container (ADR-038 D3, D5). A verifier reading the
+  attestation sees what the lane author declared and what strike
+  actually admitted.
 - **Digest pinning** -- all external images must be referenced by SHA-256
   manifest digest.
 - **Secrets via API request body** -- passed as JSON over Unix socket in the
@@ -316,8 +324,9 @@ produces `[REDACTED]` instead of the plaintext.
   invocation delivers; no attested workload identity replaces it yet
   (ADR-058 D7).
 - **Deploy steps reject SSH peers.** The transport deploy family (rsync,
-  scp, sftp, and git over SSH) is named but not built; it waits for the
-  protocol-mediated front of ADR-038 D1
+  scp, sftp, and git over SSH) is named but not built. The SSH front of
+  ADR-038 D1 serves the git commands of container steps alone, so strike
+  refuses an SSH peer of a deploy capture when it validates the lane
   ([ADR-051](docs/ADR-051-deploy-as-sealing-point.md) D5).
 - **DNS-over-TLS resolution and TLS mediation run per step.** Each
   network-enabled step gets its own resolver and mediator listeners in

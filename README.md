@@ -86,7 +86,7 @@ first (`make -C test/sigstore-local up`), then build stage_1 from the clone's
 root:
 
 ```sh
-GIT_COMMIT=7cf1deae8f5fb12544ec49ea56b1a077ef0bc9e5
+GIT_COMMIT=9b7f72e89214d9fd91ee03e057b871c39669b396
 
 podman build -t strike:stage_1 \
   --build-arg GIT_COMMIT=${GIT_COMMIT} \
@@ -237,9 +237,8 @@ openssl x509 -in root.crt -outform DER | base64 -w0
 
 A step reaches the network only through the peers it declares. Each
 peer carries its trust anchor: for HTTPS the certificate itself, for
-SSH the known_hosts entries, for an OCI registry the image digest. A
-step that declares no peer gets an empty egress allowlist and every
-connection attempt is refused. See
+SSH the known_hosts entries. A step that declares no peer gets an empty
+egress allowlist and every connection attempt is refused. See
 [ADR-022](docs/ADR-022-network-opt-in-as-peer-list.md) and
 [ADR-028](docs/ADR-028-step-container-egress-mediation.md).
 

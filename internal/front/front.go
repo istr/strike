@@ -39,8 +39,7 @@ type Front struct {
 
 // New binds the front to a kernel-assigned host-loopback port and returns it
 // ready for setup to query Addr; it does not accept connections until Start.
-// The address is fixed for the lane run and read back via Addr; a
-// configurable bind address is a later staging step (ADR-038 A1). The port is
+// The address is fixed for the lane run and read back via Addr. The port is
 // kernel-assigned rather than a fixed constant so concurrent lane runs on one
 // host do not collide.
 //
@@ -82,17 +81,18 @@ func New(ctx context.Context, hostKeys []ssh.Signer, policy endpoint.AlgorithmPo
 }
 
 // Addr returns the front's host-loopback listen address, fixed for the lane
-// run. Later tracks point declared SSH peers at this address (ADR-038).
+// run. A capsule with SSH peers forwards the container's port 22 to its port
+// (ADR-038 D5).
 func (f *Front) Addr() netip.AddrPort {
 	return f.addr
 }
 
 // Start launches the accept loop. Call it once, as the last setup step, after
-// all lane setup that depends on the front's address (and any future dispatch
-// state) is complete: New binds and exposes Addr for setup, Start begins
-// accepting. Starting only after setup means the accept goroutine sees fully
-// built, frozen setup state without locking. Not safe to call concurrently
-// with Close. ctx is the lane-run context, threaded to each session's
+// all lane setup that depends on the front's address or fills its dispatch map
+// is complete: New binds and exposes Addr for setup, Start begins accepting.
+// Starting only after setup means the accept goroutine sees fully built,
+// frozen setup state without locking. Not safe to call concurrently with
+// Close. ctx is the lane-run context, threaded to each session's
 // BridgePeer so an upstream resolve or agent dial cancels when the run ends;
 // the accept loop itself is bounded by Close, not ctx.
 func (f *Front) Start(ctx context.Context) {
