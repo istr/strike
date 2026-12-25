@@ -542,34 +542,59 @@ func isPathPrefix(prefix, full string) bool {
 	return full[len(prefix)] == '/'
 }
 
-// validatePeerAnchors enforces that no two steps declare the same network
-// endpoint (host:port) with different trust anchors. Declaring one endpoint
-// with the same anchor from several steps is allowed; declaring it with
-// differing anchors is a contradiction the lane cannot satisfy. The endpoint
-// key is host:port alone (peer.Host already carries the optional port), so two
-// peers of different protocols on the same host:port are treated as a
-// conflict -- the strictest rule, matching the runtime dedup posture.
+// peerSite is one declared peer and the place in the lane that declares it.
+type peerSite struct {
+	peer  endpoint.Endpoint
+	where string
+}
+
+// peerSites returns every peer the lane declares, those of its steps and those
+// of its deploy captures, in declaration order.
+func peerSites(p *Lane) []peerSite {
+	var sites []peerSite
+	for _, s := range p.Steps {
+		for _, peer := range s.Peers {
+			sites = append(sites, peerSite{peer: peer, where: fmt.Sprintf("step %q peer", s.ID)})
+		}
+		if s.Deploy == nil {
+			continue
+		}
+		for _, c := range s.Deploy.Captures() {
+			for _, peer := range c.Peers {
+				sites = append(sites, peerSite{peer: peer, where: fmt.Sprintf("step %q capture %q peer", s.ID, c.ID)})
+			}
+		}
+	}
+	return sites
+}
+
+// validatePeerAnchors enforces that no two peers of the lane, of a step or of a
+// deploy capture, declare the same network endpoint (host:port) with different
+// trust anchors. Declaring one endpoint with the same anchor several times is
+// allowed; declaring it with differing anchors is a contradiction the lane
+// cannot satisfy. The endpoint key is host:port alone (peer.Host already
+// carries the optional port), so two peers of different protocols on the same
+// host:port are treated as a conflict -- the strictest rule, matching the
+// runtime dedup posture.
 //
 // The anchor is reduced to a canonical string. For TLS trust the mode plus
 // the certificate body; for SSH the sorted
-// set of "keytype key" entries, so known_hosts order is irrelevant. Steps and
-// peers are iterated in declaration order; the first conflicting endpoint
-// yields a deterministic error.
+// set of "keytype key" entries, so known_hosts order is irrelevant. The peers
+// are iterated in declaration order; the first conflicting endpoint yields a
+// deterministic error.
 func validatePeerAnchors(p *Lane) error {
 	seen := map[endpoint.Authority]canonicalAnchor{} // host:port -> canonical anchor
-	for _, s := range p.Steps {
-		for _, peer := range s.Peers {
-			auth := peer.Addr().Authority()
-			anchor := peerAnchor(peer)
-			if prev, ok := seen[auth]; ok {
-				if prev != anchor {
-					return fmt.Errorf(
-						"peer endpoint %q declared with conflicting trust anchors", auth)
-				}
-				continue
+	for _, site := range peerSites(p) {
+		auth := site.peer.Addr().Authority()
+		anchor := peerAnchor(site.peer)
+		if prev, ok := seen[auth]; ok {
+			if prev != anchor {
+				return fmt.Errorf(
+					"peer endpoint %q declared with conflicting trust anchors", auth)
 			}
-			seen[auth] = anchor
+			continue
 		}
+		seen[auth] = anchor
 	}
 	return nil
 }
@@ -592,30 +617,12 @@ func validateDefaultPorts(p *Lane) error {
 	if err := checkDefaultPort(k.TSA.Address, 443, "keyless tsa url"); err != nil {
 		return err
 	}
-	for _, s := range p.Steps {
-		if err := checkPeerPorts(s.Peers, fmt.Sprintf("step %q peer", s.ID)); err != nil {
-			return err
-		}
-		if s.Deploy == nil {
-			continue
-		}
-		for _, c := range s.Deploy.Captures() {
-			if err := checkPeerPorts(c.Peers, fmt.Sprintf("step %q capture %q peer", s.ID, c.ID)); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// checkPeerPorts holds each peer to the default port of its own protocol.
-func checkPeerPorts(peers []endpoint.Endpoint, where string) error {
-	for _, peer := range peers {
+	for _, site := range peerSites(p) {
 		def := primitive.Port(443)
-		if _, ssh := peer.(endpoint.SSH); ssh {
+		if _, ssh := site.peer.(endpoint.SSH); ssh {
 			def = 22
 		}
-		if err := checkDefaultPort(peer.Addr(), def, where); err != nil {
+		if err := checkDefaultPort(site.peer.Addr(), def, site.where); err != nil {
 			return err
 		}
 	}
@@ -826,17 +833,17 @@ func validateTrustAnchors(p *Lane) error {
 		{anchor: p.Keyless.Endpoints.Rekor.Trust, where: "keyless rekor"},
 		{anchor: p.Keyless.Endpoints.TSA.Trust, where: "keyless tsa"},
 	}
-	for _, s := range p.Steps {
-		for _, peer := range s.Peers {
-			tls, ok := peer.(endpoint.TLS)
-			if !ok {
-				continue
-			}
-			sites = append(sites, struct {
-				anchor endpoint.Certificate
-				where  string
-			}{anchor: tls.Trust, where: fmt.Sprintf("step %q peer %q", s.ID, tls.Address.Authority())})
+	for _, site := range peerSites(p) {
+		tls, ok := site.peer.(endpoint.TLS)
+		if !ok {
+			continue
 		}
+		sites = append(sites, struct {
+			anchor endpoint.Certificate
+			where  string
+		}{anchor: tls.Trust, where: fmt.Sprintf("%s %q", site.where, tls.Address.Authority())})
+	}
+	for _, s := range p.Steps {
 		if s.Deploy == nil {
 			continue
 		}

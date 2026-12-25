@@ -297,3 +297,64 @@ func TestValidateLane_RejectPeerDefaultPort(t *testing.T) {
 		})
 	}
 }
+
+// TestValidateLane_CapturePeerAnchors checks that the anchor of a capture peer is
+// held to the rules for a step peer: it decodes, and one endpoint has one anchor
+// in the whole lane. The step of the fixture declares example.com with the
+// fixture anchor in rootca mode.
+func TestValidateLane_CapturePeerAnchors(t *testing.T) {
+	base, err := fs.ReadFile(os.DirFS("testdata"), "peers/valid_multi_peer_step.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture := func(id, host, mode, cert string) string {
+		return "            - id: " + id + "\n              image: images.example.com/library/busybox@sha256:" + strings.Repeat("ab", 32) +
+			"\n              command: [version]\n              peers:\n                - type: https\n                  host: " + host +
+			"\n                  trust:\n                    mode: " + mode + "\n                    cert: " + cert + "\n"
+	}
+	tests := []struct {
+		name         string
+		captures     string
+		wantContains string
+	}{
+		{
+			name:     "the anchor of the step peer",
+			captures: capture("version", "example.com", "rootca", testutil.AnchorCertB64),
+		},
+		{
+			name:         "not a certificate",
+			captures:     capture("version", "api.example.com", "rootca", "AAAA"),
+			wantContains: `step "deploy" capture "version" peer "api.example.com": endpoint: trust anchor is not a DER certificate`,
+		},
+		{
+			name:         "another anchor than the step peer",
+			captures:     capture("version", "example.com", "leaf", testutil.AnchorCertB64),
+			wantContains: `peer endpoint "example.com" declared with conflicting trust anchors`,
+		},
+		{
+			name: "another anchor than another capture",
+			captures: capture("version", "api.example.com", "rootca", testutil.AnchorCertB64) +
+				capture("status", "api.example.com", "leaf", testutil.AnchorCertB64),
+			wantContains: `peer endpoint "api.example.com" declared with conflicting trust anchors`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "lane.yaml")
+			content := string(base) + "      recording:\n        preState:\n          captures:\n" + tc.captures
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err := parseAndValidate(t, path)
+			if tc.wantContains == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want none", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantContains) {
+				t.Fatalf("err = %v, want an error containing %q", err, tc.wantContains)
+			}
+		})
+	}
+}
