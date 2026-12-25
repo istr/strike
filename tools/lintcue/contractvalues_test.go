@@ -177,6 +177,32 @@ import "struct"
 	}
 }
 
+func TestWalkEntersUniqueList(t *testing.T) {
+	// A list under list.UniqueItems keeps its kind: the walk enters it and
+	// reaches the site below it. The element [T, ...T] demands rejects [].
+	src := `
+import "list"
+
+#U: {
+	open: [...{e?: string}] & list.UniqueItems()
+	full: [{e?: string}, ...{e?: string}] & list.UniqueItems()
+}
+`
+	w, err := walkSource(t, src)
+	if err != nil {
+		t.Fatalf("walk: %v", err)
+	}
+	got := messages(t, appendEmptyFindings(nil, "p", w, map[string]bool{}), "empty-value")
+	want := []string{
+		`#U.full.[_].e accepts ""`,
+		`#U.open accepts []`,
+		`#U.open.[_].e accepts ""`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("empty-value sites:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestWalkStopsOnValueOfNoKind(t *testing.T) {
 	// An open struct under struct.MinFields(1) has no kind as a schema and lists
 	// nothing: its open remainder is neither a field nor a pattern. The walk

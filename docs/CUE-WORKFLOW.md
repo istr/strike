@@ -78,6 +78,7 @@ value, and an optional field is absent or holds one.
 |---|---|
 | string | `string & !=""`, or a grammar that excludes `""` |
 | list | `[T, ...T]` |
+| list without duplicates | `[T, ...T] & list.UniqueItems()` (ADR-062, amendment of 2026-12-25) |
 | map of pattern constraints | `{[K]: V} & struct.MinFields(1)` and `@go(Name,type=map[K]V)` |
 | struct whose fields are all optional | `#T & struct.MinFields(1)` at the field that uses it, and `@go(Name,type=*T)` when optional |
 | discriminator (`type`) | the required marker, as in `type!: "https"`; none where the role fixes the carriage, as in `endpoint.#ServerTLS` |

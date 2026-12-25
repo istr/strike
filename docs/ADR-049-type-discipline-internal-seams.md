@@ -1,5 +1,9 @@
 # ADR-049: Type discipline at internal seams -- grammar operations, wire projections, and boundary determination
 
+> **Amended by [ADR-062](ADR-062-ssh-and-tls-algorithm-policy.md):**
+> the tier check admits the standard package `list` beside `struct`, and a
+> list whose entries must differ carries `list.UniqueItems()`.
+
 ## Status
 
 Accepted. Concretizes [ADR-048](ADR-048-contract-type-semantics.md): where

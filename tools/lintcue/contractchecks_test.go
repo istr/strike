@@ -141,6 +141,7 @@ func TestTierFindings(t *testing.T) {
 		{"lateral", "endpoint", `import "` + contractPrefix + `record"`, "tier-direction"},
 		{"upward", "primitive", `import "` + contractPrefix + `lane"`, "tier-direction"},
 		{"undeclared import", "lane", `import "strings"`, "undeclared-tier"},
+		{"list", "lane", `import "list"`, ""},
 		{"struct", "lane", `import "struct"`, ""},
 		{"undeclared package", "probe", `x: 1`, "undeclared-tier"},
 	}

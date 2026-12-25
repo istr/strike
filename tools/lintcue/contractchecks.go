@@ -163,10 +163,10 @@ func appendTierFindings(fs []string, dir string, files []*ast.File) []string {
 			if err != nil {
 				path = spec.Path.Value
 			}
-			// The one import from outside the contract: the standard package
-			// struct, for the field forms of ADR-049 that need
-			// struct.MinFields.
-			if path == "struct" {
+			// The two imports from outside the contract, for the field forms:
+			// the standard packages list, for list.UniqueItems, and struct, for
+			// struct.MinFields (ADR-062, amendment 2026-12-25).
+			if path == "list" || path == "struct" {
 				continue
 			}
 			name, isContract := strings.CutPrefix(path, contractPrefix)

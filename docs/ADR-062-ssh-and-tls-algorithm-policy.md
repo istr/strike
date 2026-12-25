@@ -685,3 +685,41 @@ Sources: Go 1.27.5 (`crypto/tls/defaults.go`, `policy.go`, `common.go`,
 `handshake_client.go`, `handshake_server_tls13.go`, `doc/godebug.md`);
 RFC 9846 section 9.1: https://www.rfc-editor.org/rfc/rfc9846.html;
 RFC 9151 section 7: https://www.rfc-editor.org/rfc/rfc9151.html.
+
+## Amendment 2026-12-25 -- the contract may import the standard package list
+
+D5 says that a list a lane declares carries no duplicate. CUE states this as
+`list.UniqueItems()`, which needs the import of the standard package `list`.
+At `40b9ff8` the tier check admits `struct` alone, as the amendment of
+2026-11-20 to [ADR-049](ADR-049-type-discipline-internal-seams.md) says.
+
+The check exists for the direction of the tiers
+([ADR-048](ADR-048-contract-type-semantics.md)): a contract package imports
+only from a lower tier. A standard package is part of CUE and adds no edge
+between contract packages, so nothing in that rule speaks against `list`. It
+was left out because the contract did not need it.
+
+`list` is admitted by name, beside `struct`. Every other import from outside
+the contract stays a finding, so a further one is a decision of its own.
+
+**The field form.** A list whose entries must differ is written
+`[T, ...T] & list.UniqueItems()`, at the field. It is a form of its own beside
+those of ADR-049, which stay as they are.
+
+Rejected: a check in Go at the lane parse. The exported schema would then
+accept a lane that strike rejects, which
+[ADR-017](ADR-017-cross-validation-vectors.md) (amendment 2026-11-20) does not
+accept where JSON Schema can state the rule. It can, as `uniqueItems`, and CUE
+exports it so. Also rejected: every standard package at once, because then
+nothing would show that the contract has begun to use one more.
+
+ADR-049 stands at fourteen revising amendments and takes no further one
+([ADR-061](ADR-061-decision-records-and-claims-ledger.md) D3), so this record
+replaces its sentence.
+
+**Supersedes, in the amendment of 2026-11-20 to ADR-049:** "The tier check
+admits one import from outside the contract, the standard package `struct`"
+is read as: "The tier check admits two imports from outside the contract, the
+standard packages `list` and `struct`".
+
+Sources: CUE v0.18.0 (`pkg/list/list.go`, `encoding/jsonschema/generate.go`).
