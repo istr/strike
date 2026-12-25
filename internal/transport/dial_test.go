@@ -704,6 +704,55 @@ func TestDialResolved_RefusesUnadmittedSuite(t *testing.T) {
 	}
 }
 
+// TestOnClientHello dials a server that admits one group and keeps the offer of
+// its client. The offer is kept whether the server completes the handshake or
+// refuses the client for its group, and the handshake runs under the
+// configuration of the server either way.
+func TestOnClientHello(t *testing.T) {
+	cert, trust := testCertPair(t, "127.0.0.1")
+	tests := []struct {
+		name      string
+		group     endpoint.TLSGroup
+		offered   tls.CurveID
+		completes bool
+	}{
+		{name: "admitted group", group: endpoint.TLSGroupSecp384r1, offered: tls.CurveP384, completes: true},
+		{name: "other group", group: endpoint.TLSGroupX25519, offered: tls.X25519},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := &tls.Config{
+				Certificates:     []tls.Certificate{*cert},
+				MinVersion:       tls.VersionTLS13,
+				CurvePreferences: []tls.CurveID{tls.CurveP384},
+			}
+			offers := make(chan *tls.ClientHelloInfo, 1)
+			transport.OnClientHello(config, func(hello *tls.ClientHelloInfo) { offers <- hello })
+			dst := startTLSServer(t, config)
+			policy := endpoint.FullAlgorithmPolicy()
+			policy.TLSGroup = []endpoint.TLSGroup{tt.group}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
+			defer cancel()
+			conn, err := dialerWith(t, policy).DialResolved(ctx, dst, "127.0.0.1", trust)
+			if err == nil {
+				closer.Warn(conn.Conn(), "test verified conn")
+			}
+			if completes := err == nil; completes != tt.completes {
+				t.Errorf("DialResolved = %v, want a completed handshake: %t", err, tt.completes)
+			}
+			// The server keeps the offer before it answers the client.
+			select {
+			case hello := <-offers:
+				if want := []tls.CurveID{tt.offered}; !slices.Equal(hello.SupportedCurves, want) {
+					t.Errorf("groups of the kept offer = %v, want %v", hello.SupportedCurves, want)
+				}
+			default:
+				t.Error("the server kept no offer")
+			}
+		})
+	}
+}
+
 // TestEmptyPolicyIsRefused checks that a policy that admits nothing, which is
 // what a forgotten one is, builds neither a configuration nor a dialer.
 func TestEmptyPolicyIsRefused(t *testing.T) {
