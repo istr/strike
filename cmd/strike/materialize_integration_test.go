@@ -9,13 +9,13 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/istr/strike/internal/clock"
@@ -140,28 +140,24 @@ func removeImageByName(ctx context.Context, t *testing.T, client *http.Client, r
 	}
 }
 
-// containerCount is the number of containers the engine holds, stopped ones
-// included.
-func containerCount(ctx context.Context, t *testing.T, client *http.Client) int {
-	t.Helper()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, materializeEngineAPI+"/containers/json?all=true", nil)
-	if err != nil {
-		t.Fatalf("list request: %v", err)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatalf("list containers: %v", err)
-	}
-	defer func() {
-		if cErr := resp.Body.Close(); cErr != nil {
-			t.Logf("list response: close: %v", cErr)
-		}
-	}()
-	var list []json.RawMessage
-	if decodeErr := json.NewDecoder(resp.Body).Decode(&list); decodeErr != nil {
-		t.Fatalf("decode container list: %v", decodeErr)
-	}
-	return len(list)
+// countingEngine is an engine that counts the containers strike asks it to run.
+// The engine itself holds the containers of every test that runs beside this
+// one, so its own list says nothing about a single run.
+type countingEngine struct {
+	container.Engine
+	runs atomic.Int32
+}
+
+// ContainerRun counts the container and runs it.
+func (e *countingEngine) ContainerRun(ctx context.Context, opts container.RunOpts) (int, error) {
+	e.runs.Add(1)
+	return e.Engine.ContainerRun(ctx, opts)
+}
+
+// ContainerRunHeld counts the container and runs it.
+func (e *countingEngine) ContainerRunHeld(ctx context.Context, opts container.RunOpts, seeds []container.Seed) (string, int, error) {
+	e.runs.Add(1)
+	return e.Engine.ContainerRunHeld(ctx, opts, seeds)
 }
 
 // materializeHarness requires the harness and returns its root anchor file.
@@ -242,13 +238,12 @@ func TestMaterializeStepImageLive_Integration(t *testing.T) {
 }
 
 // TestMaterializeMissingDigestLive_Integration declares a digest the
-// registry does not hold: the step fails at the fetch, before any container
-// is created, and the lane never reaches its pack or deploy step.
+// registry does not hold: the step fails at the fetch, before strike runs any
+// container, and the lane never reaches its pack or deploy step.
 func TestMaterializeMissingDigestLive_Integration(t *testing.T) {
-	engine := testutil.RequireEngine(t)
+	engine := &countingEngine{Engine: testutil.RequireEngine(t)}
 	ctx := context.Background()
 	caddyRoot := materializeHarness(t, engine)
-	client := testutil.EngineClient(t)
 	// The run reads and checks every token before its first step, the
 	// builder token among them, although this lane never reaches its deploy.
 	env := map[string]string{
@@ -259,7 +254,6 @@ func TestMaterializeMissingDigestLive_Integration(t *testing.T) {
 	repo := fmt.Sprintf("strike-itest-materialize-missing-%d", clock.Wall().UnixNano())
 	lanePath := writeMaterializeLane(t, caddyRoot, materializeMissing, repo)
 	rc := newLiveRunContext(ctx, t, engine, lanePath, env)
-	before := containerCount(ctx, t, client)
 	runErr := rc.runtime.Run(rc.runStep)
 	if runErr == nil {
 		t.Fatal("lane run = nil error for a digest the registry does not hold")
@@ -267,7 +261,7 @@ func TestMaterializeMissingDigestLive_Integration(t *testing.T) {
 	if !strings.Contains(runErr.Error(), materializeMissing) || !strings.Contains(runErr.Error(), "fetch") {
 		t.Errorf("error = %q, want it to name the reference and the fetch", runErr)
 	}
-	if after := containerCount(ctx, t, client); after != before {
-		t.Errorf("containers before %d, after %d: a failed fetch must create none", before, after)
+	if runs := engine.runs.Load(); runs != 0 {
+		t.Errorf("the run started %d containers: a failed fetch must start none", runs)
 	}
 }
