@@ -79,14 +79,15 @@ func main() {
 	case "dag":
 		cmdDAG(cfg.LaneFile)
 	case "run":
-		ctx := context.Background()
-		engine := initEngine(ctx, cfg.Engine, endpoint.FullAlgorithmPolicy())
-		if runErr := cmdRun(ctx, cfg.LaneFile, engine, cfg.SourceDate, cfg.Lookup); runErr != nil {
+		if runErr := cmdRun(context.Background(), cfg.LaneFile, cfg.Engine, cfg.SourceDate, cfg.Lookup); runErr != nil {
 			log.Fatalf("error: %v", runErr)
 		}
 	}
 }
 
+// initEngine connects to the container engine under policy and logs what it
+// found. It exits when the engine is unreachable or too old, so a run calls it
+// before it holds anything to tear down.
 func initEngine(ctx context.Context, cfg config.Engine, policy endpoint.AlgorithmPolicy) container.Engine {
 	engine, err := container.New(cfg, policy)
 	if err != nil {
@@ -201,8 +202,11 @@ func cmdDAG(path string) {
 // strike read when it started: every secret the lane declares, and the agent
 // socket of a lane with an ssh peer, is read through it once, after the lane
 // is read and before anything else, and the tokens a deploy presents are
-// checked there (ADR-049, ADR-058 D4, ADR-038 D3).
-func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDate clock.Time, env func(string) (string, bool)) error {
+// checked there (ADR-049, ADR-058 D4, ADR-038 D3). engineSettings are the
+// settings of the container engine: the run connects to it after these checks,
+// because the lane narrows that connection as it narrows every other (ADR-062,
+// amendment 2026-12-24).
+func cmdRun(ctx context.Context, path string, engineSettings config.Engine, sourceDate clock.Time, env func(string) (string, bool)) error {
 	fp, p, laneDigest, idx, dag, err := validateLane(path)
 	if err != nil {
 		return err
@@ -214,7 +218,8 @@ func cmdRun(ctx context.Context, path string, engine container.Engine, sourceDat
 		return err
 	}
 
-	policy := endpoint.FullAlgorithmPolicy()
+	policy := p.Algorithm.Policy()
+	engine := initEngine(ctx, engineSettings, policy)
 	dialer, resolverID, err := initDialer(ctx, p, policy)
 	if err != nil {
 		return err

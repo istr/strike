@@ -10,8 +10,8 @@ import (
 )
 
 // ErrNotAdmitted is the error of a handshake that negotiated a cipher suite or a
-// group outside the algorithm policy. The error of the handshake wraps it and
-// names the value.
+// group outside the algorithm policy. The error of the handshake wraps it, names
+// the value and, where a lane narrows the set, the field of the lane.
 var ErrNotAdmitted = errors.New("is not admitted")
 
 // TLSConfig returns the configuration every TLS connection of strike starts
@@ -43,12 +43,12 @@ func tlsConfig(policy endpoint.AlgorithmPolicy) *tls.Config {
 // calls it in every handshake, resumed ones included.
 func checkAlgorithms(policy endpoint.AlgorithmPolicy) func(tls.ConnectionState) error {
 	return func(state tls.ConnectionState) error {
-		suites := endpoint.WireNames(policy.TLS13CipherSuite)
+		suites, all, field := endpoint.WireNames(policy.TLS13CipherSuite), len(endpoint.TLS13CipherSuiteOrder()), "tls13CipherSuite"
 		if state.Version < tls.VersionTLS13 {
-			suites = endpoint.WireNames(policy.TLS12CipherSuite)
+			suites, all, field = endpoint.WireNames(policy.TLS12CipherSuite), len(endpoint.TLS12CipherSuiteOrder()), "tls12CipherSuite"
 		}
 		if suite := tls.CipherSuiteName(state.CipherSuite); !slices.Contains(suites, suite) {
-			return fmt.Errorf("transport: the negotiated cipher suite %s %w", suite, ErrNotAdmitted)
+			return notAdmitted("cipher suite "+suite, field, len(suites) < all)
 		}
 		if state.Version < tls.VersionTLS13 && state.CurveID == 0 {
 			// A client learns the group of a full TLS 1.2 handshake only after this
@@ -56,10 +56,20 @@ func checkAlgorithms(policy endpoint.AlgorithmPolicy) func(tls.ConnectionState) 
 			return nil
 		}
 		if !slices.Contains(groupIDs(policy.TLSGroup), state.CurveID) {
-			return fmt.Errorf("transport: the negotiated group %s %w", state.CurveID, ErrNotAdmitted)
+			return notAdmitted("group "+state.CurveID.String(), "group", len(policy.TLSGroup) < len(endpoint.TLSGroupOrder()))
 		}
 		return nil
 	}
+}
+
+// notAdmitted returns the error of a handshake that negotiated value, which its
+// set does not hold. narrowed says that a lane narrows the set, and field is the
+// field of algorithm.tls it does that with.
+func notAdmitted(value, field string, narrowed bool) error {
+	if narrowed {
+		return fmt.Errorf("transport: the negotiated %s %w: the lane narrows the set with algorithm.tls.%s", value, ErrNotAdmitted, field)
+	}
+	return fmt.Errorf("transport: the negotiated %s %w", value, ErrNotAdmitted)
 }
 
 // suiteIDs returns the ids of the named suites. A name crypto/tls does not list

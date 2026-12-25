@@ -893,19 +893,27 @@ func checkTrustAnchor(c endpoint.Certificate, where string) error {
 
 // validateHostKeys decodes every declared SSH host key and checks the type its
 // blob carries against its keyType (ADR-038, amendment 2026-12-20), as
-// validateTrustAnchors decodes every TLS anchor. A lane declares SSH peers on
-// its steps only.
+// validateTrustAnchors decodes every TLS anchor. It then checks that the lane
+// admits a host key algorithm for the declared keys of the peer (ADR-062 D6):
+// without one, no handshake with the peer can succeed. A lane declares SSH peers
+// on its steps only.
 func validateHostKeys(p *Lane) error {
+	admitted := p.Algorithm.Policy().SSHHostKey
 	for _, s := range p.Steps {
 		for _, peer := range s.Peers {
 			sp, ok := peer.(endpoint.SSH)
 			if !ok {
 				continue
 			}
+			types := make([]endpoint.HostKeyType, len(sp.KnownHosts))
 			for i, kh := range sp.KnownHosts {
 				if _, err := kh.Parse(); err != nil {
 					return fmt.Errorf("step %q peer %q knownHosts[%d]: %w", s.ID, sp.Address.Authority(), i, err)
 				}
+				types[i] = kh.KeyType
+			}
+			if len(endpoint.SSHSignatureAlgorithmsOf(admitted, types...)) == 0 {
+				return fmt.Errorf("step %q peer %q: algorithm.ssh.hostKey admits no algorithm for its declared host keys", s.ID, sp.Address.Authority())
 			}
 		}
 	}

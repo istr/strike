@@ -23,8 +23,10 @@ import (
 )
 
 // testPeer is what a capsule needs to reach an SSH peer: its port on the
-// loopback, its pinned host keys, and the agent socket.
+// loopback, its pinned host keys, the agent socket, and what the lane declares
+// to admit, nil for everything.
 type testPeer struct {
+	algorithm    *endpoint.Algorithm
 	agentSock    string
 	hostKeyLines []string
 	port         uint16
@@ -41,7 +43,8 @@ type testBridge struct {
 // starts the front with ctx, the context every bridge runs under.
 func startTestBridge(ctx context.Context, t *testing.T, peer testPeer) testBridge {
 	t.Helper()
-	f, err := front.New(context.Background(), testHostKeys(t), endpoint.FullAlgorithmPolicy())
+	policy := peer.algorithm.Policy()
+	f, err := front.New(context.Background(), testHostKeys(t), policy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +54,8 @@ func startTestBridge(ctx context.Context, t *testing.T, peer testPeer) testBridg
 		HostKeys: peer.hostKeyLines,
 		Port:     peer.port,
 	}}
-	caps, err := capsule.New("bridge-step", nil, targets, 40000, peer.agentSock, bridgeTestCA(t), loopbackDialer(t))
+	caps, err := capsule.New("bridge-step", nil, targets, 40000, peer.agentSock, bridgeTestCA(t),
+		testutil.StartDoTResolverUnder(t, netip.MustParseAddr("127.0.0.1"), policy))
 	if err != nil {
 		t.Fatalf("capsule.New: %v", err)
 	}

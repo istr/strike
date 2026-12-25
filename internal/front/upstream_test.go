@@ -152,6 +152,42 @@ type kexOffer struct {
 	lists testutil.KexInit
 }
 
+// readOffer asks for one git command at peer, whose port it sets, and returns
+// the offer the upstream client sends there. The listener closes the connection
+// after the offer, so the bridge fails.
+func readOffer(t *testing.T, peer testPeer) testutil.KexInit {
+	t.Helper()
+	l, port := listenLoopback(t)
+	peer.port = port
+	offers := make(chan kexOffer, 1)
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		lists, rErr := testutil.ReadKexInit(conn)
+		offers <- kexOffer{lists: lists, err: rErr}
+		if cErr := conn.Close(); cErr != nil {
+			log.Printf("offer listener: close: %v", cErr)
+		}
+	}()
+	rec := bridgeOnce(t, peer)
+	if rec.Decision != mediator.DecisionError {
+		t.Errorf("Decision = %q, want %q", rec.Decision, mediator.DecisionError)
+	}
+	// The listener closes the connection only after it has sent.
+	select {
+	case offer := <-offers:
+		if offer.err != nil {
+			t.Fatalf("read the offer: %v", offer.err)
+		}
+		return offer.lists
+	default:
+		t.Fatalf("the client sent no offer: %s", rec.Err)
+	}
+	return testutil.KexInit{}
+}
+
 // TestUpstream_Offer reads the offer of the upstream client on the wire: the
 // lists of the contract in their order, and the host key algorithms of the
 // pinned keys alone.
@@ -181,42 +217,48 @@ func TestUpstream_Offer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			l, port := listenLoopback(t)
-			offers := make(chan kexOffer, 1)
-			go func() {
-				conn, aErr := l.Accept()
-				if aErr != nil {
-					return
-				}
-				lists, rErr := testutil.ReadKexInit(conn)
-				offers <- kexOffer{lists: lists, err: rErr}
-				if cErr := conn.Close(); cErr != nil {
-					log.Printf("offer listener: close: %v", cErr)
-				}
-			}()
-			peer := testPeer{agentSock: agentSock, port: port}
+			peer := testPeer{agentSock: agentSock}
 			for _, pin := range tt.pins {
 				peer.hostKeyLines = append(peer.hostKeyLines, keyLine(pin))
 			}
-
-			rec := bridgeOnce(t, peer)
-			if rec.Decision != mediator.DecisionError {
-				t.Errorf("Decision = %q, want %q", rec.Decision, mediator.DecisionError)
+			offer := readOffer(t, peer)
+			if !slices.Equal(offer.HostKey, tt.want) {
+				t.Errorf("host key = %q, want %q", offer.HostKey, tt.want)
 			}
-			// The listener closes the connection only after it has sent.
-			select {
-			case offer := <-offers:
-				if offer.err != nil {
-					t.Fatalf("read the offer: %v", offer.err)
-				}
-				if !slices.Equal(offer.lists.HostKey, tt.want) {
-					t.Errorf("host key = %q, want %q", offer.lists.HostKey, tt.want)
-				}
-				checkTransportOffer(t, offer.lists, "ext-info-c", "kex-strict-c-v00@openssh.com")
-			default:
-				t.Fatalf("the client sent no offer: %s", rec.Err)
-			}
+			checkTransportOffer(t, offer, "ext-info-c", "kex-strict-c-v00@openssh.com")
 		})
+	}
+}
+
+// TestUpstream_OffersDeclaredAlgorithms reads the offer of the upstream client
+// of a lane that declares algorithm.ssh: the declared values alone, in the order
+// of the contract, and of the host key algorithms those of the pinned key.
+func TestUpstream_OffersDeclaredAlgorithms(t *testing.T) {
+	offer := readOffer(t, testPeer{
+		algorithm: &endpoint.Algorithm{SSH: &endpoint.SSHAlgorithm{
+			KeyExchange: []endpoint.SSHKeyExchange{"ecdh-sha2-nistp256", "ecdh-sha2-nistp384"},
+			Cipher:      []endpoint.SSHCipher{"aes128-ctr", "aes256-ctr"},
+			MAC:         []endpoint.SSHMAC{"hmac-sha2-256"},
+			HostKey:     []endpoint.SSHSignatureAlgorithm{"ssh-ed25519", "ecdsa-sha2-nistp256"},
+		}},
+		agentSock:    startTestAgent(t, testEd25519Key(t)),
+		hostKeyLines: []string{keyLine(testSigner(t, testECDSAKey(t)).PublicKey())},
+	})
+	for _, list := range []struct {
+		name string
+		got  []string
+		want []string
+	}{
+		{"key exchange", offer.KeyExchange, []string{"ecdh-sha2-nistp384", "ecdh-sha2-nistp256", "ext-info-c", "kex-strict-c-v00@openssh.com"}},
+		{"host key", offer.HostKey, []string{"ecdsa-sha2-nistp256"}},
+		{"cipher, client to server", offer.CipherClientToServer, []string{"aes256-ctr", "aes128-ctr"}},
+		{"cipher, server to client", offer.CipherServerToClient, []string{"aes256-ctr", "aes128-ctr"}},
+		{"MAC, client to server", offer.MACClientToServer, []string{"hmac-sha2-256"}},
+		{"MAC, server to client", offer.MACServerToClient, []string{"hmac-sha2-256"}},
+	} {
+		if !slices.Equal(list.got, list.want) {
+			t.Errorf("%s = %q, want %q", list.name, list.got, list.want)
+		}
 	}
 }
 

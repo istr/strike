@@ -1,6 +1,9 @@
 package endpoint
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // AlgorithmPolicy is what the SSH and TLS connections of a run admit: one list
 // per field, each in the order of the contract (ADR-062 D1, D2). SSHHostKey
@@ -10,7 +13,7 @@ import "fmt"
 // The zero value admits nothing and does not pass Check, so a connection that
 // was handed no policy fails instead of falling back to the defaults of a
 // protocol library. FullAlgorithmPolicy returns the policy that admits every
-// value of the contract.
+// value of the contract, and Algorithm.Policy the one a lane declares.
 type AlgorithmPolicy struct {
 	SSHKeyExchange   []SSHKeyExchange
 	SSHCipher        []SSHCipher
@@ -35,6 +38,39 @@ func FullAlgorithmPolicy() AlgorithmPolicy {
 		TLS13CipherSuite: TLS13CipherSuiteOrder(),
 		TLSGroup:         TLSGroupOrder(),
 	}
+}
+
+// Policy returns the policy of a lane that declares a: the lists a names hold
+// their declared values alone, in the order of the contract, and every other
+// list is full (ADR-062 D5). A lane that declares nothing has a nil a, and its
+// policy is the full one.
+func (a *Algorithm) Policy() AlgorithmPolicy {
+	p := FullAlgorithmPolicy()
+	if a == nil {
+		return p
+	}
+	if a.SSH != nil {
+		p.SSHKeyExchange = narrow(p.SSHKeyExchange, a.SSH.KeyExchange)
+		p.SSHCipher = narrow(p.SSHCipher, a.SSH.Cipher)
+		p.SSHMAC = narrow(p.SSHMAC, a.SSH.MAC)
+		p.SSHHostKey = narrow(p.SSHHostKey, a.SSH.HostKey)
+		p.SSHClientKey = narrow(p.SSHClientKey, a.SSH.ClientKey)
+	}
+	if a.TLS != nil {
+		p.TLS12CipherSuite = narrow(p.TLS12CipherSuite, a.TLS.TLS12CipherSuite)
+		p.TLS13CipherSuite = narrow(p.TLS13CipherSuite, a.TLS.TLS13CipherSuite)
+		p.TLSGroup = narrow(p.TLSGroup, a.TLS.Group)
+	}
+	return p
+}
+
+// narrow returns the values of full that declared holds, in the order of full,
+// and full itself for a list that is not declared. It reuses full.
+func narrow[T comparable](full, declared []T) []T {
+	if declared == nil {
+		return full
+	}
+	return slices.DeleteFunc(full, func(v T) bool { return !slices.Contains(declared, v) })
 }
 
 // Check returns an error unless every list of p admits a value. x/crypto and

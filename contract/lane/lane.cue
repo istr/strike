@@ -46,6 +46,10 @@ import (
 	// lane run, each with the storage hosts it redirects blob reads to. A
 	// deploy target's host counts as declared and is not repeated here.
 	registries?: [#Registry, ...#Registry] @go(Registries)
+	// algorithm narrows the SSH and TLS algorithms of every connection of the
+	// lane, once for all of them (ADR-062 D5). Absent, every algorithm strike
+	// admits is admitted.
+	algorithm?: endpoint.#Algorithm & struct.MinFields(1) @go(Algorithm,type=*"github.com/istr/strike/contract/endpoint".Algorithm)
 	// timeout is the step timeout of the lane: a step that declares none runs
 	// under it.
 	timeout: *"10m" | primitive.#Duration @go(Timeout,type="github.com/istr/strike/contract/primitive".Duration)

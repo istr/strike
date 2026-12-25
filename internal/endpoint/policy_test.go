@@ -1,6 +1,7 @@
 package endpoint_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -33,6 +34,68 @@ func TestFullAlgorithmPolicy(t *testing.T) {
 		if !slices.Equal(list.got, list.want) {
 			t.Errorf("%s = %q, want %q", list.name, list.got, list.want)
 		}
+	}
+}
+
+// TestAlgorithm_Policy checks what the declaration of a lane admits: without one
+// every value, with one the declared values of a list in the order of the
+// contract, whatever the order of the declaration, and every value of a list it
+// leaves out.
+func TestAlgorithm_Policy(t *testing.T) {
+	full := endpoint.FullAlgorithmPolicy()
+	want := endpoint.FullAlgorithmPolicy()
+	want.SSHKeyExchange = []endpoint.SSHKeyExchange{"ecdh-sha2-nistp384", "ecdh-sha2-nistp256"}
+	want.SSHCipher = []endpoint.SSHCipher{"aes256-ctr"}
+	want.SSHMAC = []endpoint.SSHMAC{"hmac-sha2-512"}
+	want.SSHHostKey = []endpoint.SSHSignatureAlgorithm{"ecdsa-sha2-nistp384"}
+	want.SSHClientKey = []endpoint.SSHSignatureAlgorithm{"ssh-ed25519"}
+	want.TLS12CipherSuite = []endpoint.TLS12CipherSuite{"TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"}
+	want.TLS13CipherSuite = []endpoint.TLS13CipherSuite{"TLS_AES_256_GCM_SHA384"}
+	want.TLSGroup = []endpoint.TLSGroup{"secp384r1", "secp521r1"}
+	cipherAlone := endpoint.FullAlgorithmPolicy()
+	cipherAlone.SSHCipher = []endpoint.SSHCipher{"aes256-ctr"}
+	tests := []struct {
+		declared *endpoint.Algorithm
+		name     string
+		want     endpoint.AlgorithmPolicy
+	}{
+		{name: "nothing", want: full},
+		{
+			name: "one list",
+			declared: &endpoint.Algorithm{SSH: &endpoint.SSHAlgorithm{
+				Cipher: []endpoint.SSHCipher{"aes256-ctr"},
+			}},
+			want: cipherAlone,
+		},
+		{
+			name: "every list",
+			declared: &endpoint.Algorithm{
+				SSH: &endpoint.SSHAlgorithm{
+					KeyExchange: []endpoint.SSHKeyExchange{"ecdh-sha2-nistp256", "ecdh-sha2-nistp384"},
+					Cipher:      []endpoint.SSHCipher{"aes256-ctr"},
+					MAC:         []endpoint.SSHMAC{"hmac-sha2-512"},
+					HostKey:     []endpoint.SSHSignatureAlgorithm{"ecdsa-sha2-nistp384"},
+					ClientKey:   []endpoint.SSHSignatureAlgorithm{"ssh-ed25519"},
+				},
+				TLS: &endpoint.TLSAlgorithm{
+					TLS12CipherSuite: []endpoint.TLS12CipherSuite{"TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"},
+					TLS13CipherSuite: []endpoint.TLS13CipherSuite{"TLS_AES_256_GCM_SHA384"},
+					Group:            []endpoint.TLSGroup{"secp521r1", "secp384r1"},
+				},
+			},
+			want: want,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.declared.Policy()
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Policy = %+v, want %+v", got, tt.want)
+			}
+			if err := got.Check(); err != nil {
+				t.Errorf("Check = %v, want no error", err)
+			}
+		})
 	}
 }
 

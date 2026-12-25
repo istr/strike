@@ -7,7 +7,14 @@
 // follows an order of its own, so in TLS the lists decide membership alone.
 // Each enum is derived from its list, so membership and order have one home.
 // Changing a list is an amendment of ADR-062.
+//
+// A lane narrows the lists with #Algorithm.
 package endpoint
+
+import (
+	"list"
+	"struct"
+)
 
 // sshKeyExchangeOrder lists the key exchanges. Tier 1 is the ML-KEM hybrid,
 // tier 3 is curve25519-sha256, and tier 2 is what stands between them.
@@ -110,3 +117,49 @@ tlsGroupOrder: [
 
 // #TLSGroup is a group strike admits for the key exchange in TLS.
 #TLSGroup: or(tlsGroupOrder)
+
+// #Algorithm is what a lane admits on its SSH and TLS connections (ADR-062 D5).
+// A list that is absent admits every value of its enum. A list that is present
+// admits the values it names, and their order has no meaning.
+#Algorithm: {
+	@go(Algorithm)
+
+	// ssh narrows the connections to the SSH peers and those of the step
+	// containers to the SSH front.
+	ssh?: #SSHAlgorithm & struct.MinFields(1) @go(SSH,type=*SSHAlgorithm)
+	// tls narrows every TLS connection of a run, the one to the container engine
+	// included, and those of the step containers to the mediator.
+	tls?: #TLSAlgorithm & struct.MinFields(1) @go(TLS,type=*TLSAlgorithm)
+}
+
+// #SSHAlgorithm is the SSH part of #Algorithm.
+#SSHAlgorithm: {
+	@go(SSHAlgorithm)
+
+	// keyExchange lists the admitted key exchanges.
+	keyExchange?: [#SSHKeyExchange, ...#SSHKeyExchange] & list.UniqueItems() @go(KeyExchange)
+	// cipher lists the admitted ciphers.
+	cipher?: [#SSHCipher, ...#SSHCipher] & list.UniqueItems() @go(Cipher)
+	// mac lists the admitted message authentication codes.
+	mac?: [#SSHMAC, ...#SSHMAC] & list.UniqueItems() @go(MAC)
+	// hostKey lists the signatures a peer may prove its host key with. It admits
+	// at least one for the declared host keys of every SSH peer of the lane.
+	hostKey?: [#SSHSignatureAlgorithm, ...#SSHSignatureAlgorithm] & list.UniqueItems() @go(HostKey)
+	// clientKey lists the signatures strike may authenticate itself with.
+	clientKey?: [#SSHSignatureAlgorithm, ...#SSHSignatureAlgorithm] & list.UniqueItems() @go(ClientKey)
+}
+
+// #TLSAlgorithm is the TLS part of #Algorithm.
+#TLSAlgorithm: {
+	@go(TLSAlgorithm)
+
+	// tls12CipherSuite lists the admitted cipher suites of TLS 1.2.
+	tls12CipherSuite?: [#TLS12CipherSuite, ...#TLS12CipherSuite] & list.UniqueItems() @go(TLS12CipherSuite)
+	// tls13CipherSuite lists the admitted cipher suites of TLS 1.3. The TLS
+	// library offers all of them whatever this list says, so a peer can pick one
+	// it leaves out, and the connection then fails (ADR-062, amendment
+	// 2026-12-24).
+	tls13CipherSuite?: [#TLS13CipherSuite, ...#TLS13CipherSuite] & list.UniqueItems() @go(TLS13CipherSuite)
+	// group lists the admitted groups of the key exchange.
+	group?: [#TLSGroup, ...#TLSGroup] & list.UniqueItems() @go(Group)
+}

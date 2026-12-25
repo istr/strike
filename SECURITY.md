@@ -153,7 +153,8 @@ pinned Go image. None of the three defends against a compromised compiler
 **A02 Cryptographic Failures** -- Signing uses ECDSA P-256 via Go's
 `crypto/ecdsa` with `crypto/rand`. No use of `math/rand` for security-relevant
 operations. Every TLS connection admits only the suites and groups listed in
-the contract, and each handshake is checked against them
+the contract, and each handshake is checked against them. A lane can narrow
+them further with its field `algorithm`, and nothing widens them
 ([ADR-062](docs/ADR-062-ssh-and-tls-algorithm-policy.md)).
 
 **A01 Broken Access Control** -- Step containers run with `--cap-drop=ALL`,

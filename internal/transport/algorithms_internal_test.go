@@ -38,8 +38,9 @@ func TestCheckAlgorithms(t *testing.T) {
 				}
 				return
 			}
-			if !errors.Is(err, ErrNotAdmitted) || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Errorf("checkAlgorithms = %v, want ErrNotAdmitted with %q", err, tt.wantErr)
+			// The full policy narrows nothing, so the error names no field.
+			if !errors.Is(err, ErrNotAdmitted) || !strings.HasSuffix(err.Error(), tt.wantErr) {
+				t.Errorf("checkAlgorithms = %v, want ErrNotAdmitted that ends with %q", err, tt.wantErr)
 			}
 		})
 	}
@@ -56,7 +57,8 @@ func TestMakeLeafVerifier_ChecksAlgorithms(t *testing.T) {
 }
 
 // TestCheckAlgorithms_NarrowedPolicy checks values of the contract that a
-// narrowed policy leaves out: each is refused by its name.
+// narrowed policy leaves out: each is refused by its name and the field of the
+// lane that narrows its set.
 func TestCheckAlgorithms_NarrowedPolicy(t *testing.T) {
 	policy := endpoint.FullAlgorithmPolicy()
 	policy.TLS12CipherSuite = []endpoint.TLS12CipherSuite{endpoint.TLS12CipherSuiteTLSECDHERSAWITHAES256GCMSHA384}
@@ -70,9 +72,9 @@ func TestCheckAlgorithms_NarrowedPolicy(t *testing.T) {
 	}{
 		{name: "TLS 1.3, admitted", state: tls.ConnectionState{Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_256_GCM_SHA384, CurveID: tls.CurveP384}},
 		{name: "TLS 1.2, admitted", state: tls.ConnectionState{Version: tls.VersionTLS12, CipherSuite: tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, CurveID: tls.CurveP384}},
-		{name: "suite of TLS 1.3", state: tls.ConnectionState{Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_128_GCM_SHA256, CurveID: tls.CurveP384}, wantErr: "cipher suite TLS_AES_128_GCM_SHA256 is not admitted"},
-		{name: "suite of TLS 1.2", state: tls.ConnectionState{Version: tls.VersionTLS12, CipherSuite: tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, CurveID: tls.CurveP384}, wantErr: "cipher suite TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 is not admitted"},
-		{name: "group", state: tls.ConnectionState{Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_256_GCM_SHA384, CurveID: tls.X25519}, wantErr: "group X25519 is not admitted"},
+		{name: "suite of TLS 1.3", state: tls.ConnectionState{Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_128_GCM_SHA256, CurveID: tls.CurveP384}, wantErr: "cipher suite TLS_AES_128_GCM_SHA256 is not admitted: the lane narrows the set with algorithm.tls.tls13CipherSuite"},
+		{name: "suite of TLS 1.2", state: tls.ConnectionState{Version: tls.VersionTLS12, CipherSuite: tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, CurveID: tls.CurveP384}, wantErr: "cipher suite TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 is not admitted: the lane narrows the set with algorithm.tls.tls12CipherSuite"},
+		{name: "group", state: tls.ConnectionState{Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_256_GCM_SHA384, CurveID: tls.X25519}, wantErr: "group X25519 is not admitted: the lane narrows the set with algorithm.tls.group"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -83,8 +85,8 @@ func TestCheckAlgorithms_NarrowedPolicy(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Errorf("check = %v, want an error containing %q", err, tt.wantErr)
+			if !errors.Is(err, ErrNotAdmitted) || !strings.HasSuffix(err.Error(), tt.wantErr) {
+				t.Errorf("check = %v, want ErrNotAdmitted that ends with %q", err, tt.wantErr)
 			}
 		})
 	}

@@ -39,8 +39,15 @@ const TestResolverADN primitive.Host = "dot.test"
 //
 // Packages whose components take a *transport.Dialer need a real resolver to
 // exercise the resolve-then-dial path, and this is the one that serves them
-// all. The listener and its goroutines are torn down with the test.
+// all. The listener and its goroutines are torn down with the test. The dialer
+// admits every algorithm of the contract.
 func StartDoTResolver(t *testing.T, answer netip.Addr) *transport.Dialer {
+	t.Helper()
+	return StartDoTResolverUnder(t, answer, endpoint.FullAlgorithmPolicy())
+}
+
+// StartDoTResolverUnder is StartDoTResolver with a dialer under policy.
+func StartDoTResolverUnder(t *testing.T, answer netip.Addr, policy endpoint.AlgorithmPolicy) *transport.Dialer {
 	t.Helper()
 	if !answer.Is4() {
 		t.Fatalf("StartDoTResolver: answer %s must be IPv4", answer)
@@ -75,7 +82,7 @@ func StartDoTResolver(t *testing.T, answer netip.Addr) *transport.Dialer {
 		IP:    primitive.IPFromAddr(listen.Addr()),
 		Port:  port,
 		Trust: anchor,
-	}, endpoint.FullAlgorithmPolicy())
+	}, policy)
 	if err != nil {
 		t.Fatalf("StartDoTResolver: %v", err)
 	}
