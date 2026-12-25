@@ -56,14 +56,6 @@ func SSHTrustContent(peers []endpoint.Endpoint, caps *capsule.NetworkCapsule, fr
 	return kh, caps.SSHConfig()
 }
 
-// SSHTrustEnv returns the env vars an SSH-enabled step needs. With the
-// ssh_config and known_hosts delivered at the system-wide paths via the
-// /etc/ssh trust volume, the client reads them without -F; the env set
-// is therefore empty in the volume-delivery world.
-func SSHTrustEnv() map[string]string {
-	return map[string]string{}
-}
-
 // SSHTrustTar builds the tar payload SeedVolumes extracts into the SSH
 // trust volume. The two files land at the volume root and the volume is
 // mounted at /etc/ssh, so the in-container paths are

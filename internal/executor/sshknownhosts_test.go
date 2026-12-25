@@ -251,13 +251,6 @@ func TestSSHTrustContent_with_ssh_peers(t *testing.T) {
 	}
 }
 
-func TestSSHTrustEnv_empty(t *testing.T) {
-	env := executor.SSHTrustEnv()
-	if len(env) != 0 {
-		t.Errorf("SSHTrustEnv() = %v, want empty map", env)
-	}
-}
-
 func TestSSHTrustTar_structure(t *testing.T) {
 	kh := []byte("git.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey\n")
 	cfg := []byte("Host git.example.com\n    Port 2200\n")
