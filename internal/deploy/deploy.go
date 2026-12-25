@@ -130,7 +130,8 @@ func HardenedRunOpts() container.RunOpts {
 // container unit. Returns the capsule
 // (always non-nil on success) for the caller to Stop. Mirrors the
 // run-path dispatch: every container unit runs under pasta with a
-// per-unit allowlist (empty for peer-less units).
+// per-unit allowlist (empty for peer-less units). The peers are https peers:
+// the lane validation refuses an ssh peer of a capture.
 func (d *Deployer) startUnitCapsule(ctx context.Context, name string, peers []endpoint.Endpoint) (*capsule.NetworkCapsule, error) {
 	var trusts []mediator.PeerTrust
 	for _, p := range peers {
@@ -138,17 +139,7 @@ func (d *Deployer) startUnitCapsule(ctx context.Context, name string, peers []en
 			trusts = append(trusts, mediator.PeerTrust{Address: hp.Address, Trust: hp.Trust})
 		}
 	}
-	var targets []capsule.SSHTarget
-	for _, p := range peers {
-		if sp, ok := p.(endpoint.SSH); ok {
-			keys := make([]string, len(sp.KnownHosts))
-			for j, e := range sp.KnownHosts {
-				keys[j] = e.KnownHostsLine()
-			}
-			targets = append(targets, sshTarget(sp, keys))
-		}
-	}
-	caps, err := capsule.New(name, trusts, targets, 0, "", d.CA, d.Dialer)
+	caps, err := capsule.New(name, trusts, nil, 0, "", d.CA, d.Dialer)
 	if err != nil {
 		return nil, fmt.Errorf("deploy %q: construct capsule: %w", name, err)
 	}
@@ -156,14 +147,6 @@ func (d *Deployer) startUnitCapsule(ctx context.Context, name string, peers []en
 		return nil, fmt.Errorf("deploy %q: start capsule: %w", name, err)
 	}
 	return caps, nil
-}
-
-func sshTarget(sp endpoint.SSH, keys []string) capsule.SSHTarget {
-	t := capsule.SSHTarget{Host: sp.Address.Host, HostKeys: keys}
-	if p := sp.Address.Port; p != nil && *p >= 0 && *p <= 65535 {
-		t.Port = uint16(*p)
-	}
-	return t
 }
 
 // applyCapsule sets the pasta network options and appends the CA
@@ -712,10 +695,6 @@ func (d *Deployer) captureOne(ctx context.Context, sc lane.Capture) (captureSnap
 		}
 	}()
 
-	if err = rejectSSHPeers(sc.Peers); err != nil {
-		return captureSnap{}, err
-	}
-
 	opts := HardenedRunOpts()
 	opts.Image = sc.Image
 	opts.Cmd = sc.Command
@@ -772,21 +751,6 @@ func (d *Deployer) executeMethod(ctx context.Context, spec lane.DeploySpec, stat
 	default:
 		return nil, fmt.Errorf("deploy method %q has no execution path", spec.Method.MethodType())
 	}
-}
-
-// rejectSSHPeers rejects deploy units that declare SSH peers. Deploy-path SSH
-// (scp/sftp/rsync over SSH) is not yet implemented and waits on the ADR-038
-// front landing those protocols. There is no setup to do in the meantime:
-// no container ssh-agent socket is mounted (ADR-038 D6 -- the front
-// terminates SSH and the capsule drives the host agent, so no container
-// needs an agent socket).
-func rejectSSHPeers(peers []endpoint.Endpoint) error {
-	for _, p := range peers {
-		if _, ok := p.(endpoint.SSH); ok {
-			return fmt.Errorf("deploy SSH peers not yet implemented")
-		}
-	}
-	return nil
 }
 
 func sha256Sum(data []byte) []byte {
