@@ -108,6 +108,8 @@ func TestParse_AlgorithmReject(t *testing.T) {
 // TestValidateLane_HostKeyAlgorithm checks a lane whose SSH peer declares an
 // Ed25519 host key alone: it is rejected when its host key list admits no
 // algorithm for that key, and the error names the peer and the field.
+//
+// claim: C-009
 func TestValidateLane_HostKeyAlgorithm(t *testing.T) {
 	err := parseAndValidate(t, writeAlgorithmLane(t, "{ssh: {hostKey: [ecdsa-sha2-nistp384, rsa-sha2-512]}}"))
 	if err == nil || !strings.Contains(err.Error(), "git.example.com") || !strings.Contains(err.Error(), "algorithm.ssh.hostKey admits no algorithm") {

@@ -1137,6 +1137,8 @@ func TestEngineOffersContractLists(t *testing.T) {
 // TestEngineRefusesUnadmittedSuite pings one engine twice. The first ping learns
 // the suite the engine picks; the second runs under a policy without that suite
 // and fails by its name. An empty policy builds no engine at all.
+//
+// claim: C-007
 func TestEngineRefusesUnadmittedSuite(t *testing.T) {
 	pki := generateTestPKI(t)
 	served := make(chan uint16, 1)

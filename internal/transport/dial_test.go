@@ -677,6 +677,8 @@ func TestDialResolved_OffersNarrowedPolicy(t *testing.T) {
 // first dial learns the suite the server picks. The second runs under a policy
 // without that suite: crypto/tls offers it all the same, the server picks it
 // again, and the check refuses the handshake by the name of the suite.
+//
+// claim: C-007
 func TestDialResolved_RefusesUnadmittedSuite(t *testing.T) {
 	cert, trust := testCertPair(t, "127.0.0.1")
 	dst := startTLSServer(t, &tls.Config{

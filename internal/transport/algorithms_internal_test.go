@@ -12,6 +12,8 @@ import (
 // TestCheckAlgorithms checks what a negotiated version, suite and group lead
 // to. The ids of refused values are ones crypto/tls would not negotiate under
 // the full policy, so no handshake reaches these cases.
+//
+// claim: C-007
 func TestCheckAlgorithms(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -59,6 +61,8 @@ func TestMakeLeafVerifier_ChecksAlgorithms(t *testing.T) {
 // TestCheckAlgorithms_NarrowedPolicy checks values of the contract that a
 // narrowed policy leaves out: each is refused by its name and the field of the
 // lane that narrows its set.
+//
+// claim: C-007
 func TestCheckAlgorithms_NarrowedPolicy(t *testing.T) {
 	policy := endpoint.FullAlgorithmPolicy()
 	policy.TLS12CipherSuite = []endpoint.TLS12CipherSuite{endpoint.TLS12CipherSuiteTLSECDHERSAWITHAES256GCMSHA384}

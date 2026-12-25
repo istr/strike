@@ -68,8 +68,13 @@ ledger: claims: {
 		adrs:        ["ADR-062", "ADR-038"]
 		proof:       {provable: false, reason: "a property of each connection, decided by the lists strike hands to x/crypto on every run"}
 		assumptions: ["x/crypto v0.61.0 implements the listed SSH algorithms correctly (ADR-062 A1)"]
-		state:       "should"
-		roadmap:     ["item-0002"]
+		state:       "is"
+		evidence: [
+			{test: "internal/front.TestUpstream_Offer"},
+			{test: "internal/front.TestUpstream_OffersDeclaredAlgorithms"},
+			{test: "internal/front.TestNew_NarrowedPolicy"},
+			{test: "internal/capsule.TestPeerClientConfig_NarrowedPolicy"},
+		]
 	}
 	"C-007": {
 		statement:   "Every TLS connection strike opens, and every TLS connection the mediator accepts from a step container, completes only with a negotiated suite and group in the admitted sets."
@@ -78,8 +83,17 @@ ledger: claims: {
 		adrs:        ["ADR-062", "ADR-032"]
 		proof:       {provable: false, reason: "a property of each connection, decided by the check after each handshake on every run"}
 		assumptions: ["crypto/tls of Go 1.27.5 implements the listed TLS algorithms correctly (ADR-062 A1)"]
-		state:       "should"
-		roadmap:     ["item-0002"]
+		state:       "is"
+		evidence: [
+			{test: "internal/transport.TestCheckAlgorithms"},
+			{test: "internal/transport.TestCheckAlgorithms_NarrowedPolicy"},
+			{test: "internal/transport.TestDialResolved_RefusesUnadmittedSuite"},
+			{test: "internal/container.TestEngineRefusesUnadmittedSuite"},
+			{test: "internal/mediator.TestServe_RefusesUnadmittedSuite"},
+			{test: "internal/mediator.TestServe_RefusesUnadmittedGroup"},
+			{test: "internal/registry.TestSystemTransports"},
+			{test: "cmd/strike.TestCmdRunNarrowsItsConnections"},
+		]
 	}
 	"C-008": {
 		statement:  "No enum of the policy admits an algorithm that x/crypto or crypto/tls marks insecure, a SHA-1-based signature, MAC or key exchange, DSA, or a TLS suite with CBC or without forward secrecy."
@@ -87,8 +101,11 @@ ledger: claims: {
 		principles: ["Restricted by default, relaxed only with reason"]
 		adrs:       ["ADR-062"]
 		proof:      {provable: false, reason: "a property of the contract at each commit, decided by a test on every run"}
-		state:      "should"
-		roadmap:    ["item-0002"]
+		state:      "is"
+		evidence: [
+			{test: "internal/endpoint.TestSSHOrder"},
+			{test: "internal/endpoint.TestTLSCipherSuiteOrder"},
+		]
 	}
 	"C-009": {
 		statement:  "A lane in which an SSH peer has no admitted host key algorithm for its declared keys is rejected when the lane is parsed."
@@ -96,8 +113,8 @@ ledger: claims: {
 		principles: ["Enforcement is structural, not discretionary", "Peers are declared"]
 		adrs:       ["ADR-062", "ADR-038"]
 		proof:      {provable: false, reason: "a property of each lane, decided by the parse on every run"}
-		state:      "should"
-		roadmap:    ["item-0002"]
+		state:      "is"
+		evidence:   [{test: "internal/lane.TestValidateLane_HostKeyAlgorithm"}]
 	}
 	"C-010": {
 		statement:  "Without a lane declaration, every list puts tier 1 before tier 2 before tier 3."
@@ -105,7 +122,12 @@ ledger: claims: {
 		principles: ["Restricted by default, relaxed only with reason", "Meaning is single-sourced"]
 		adrs:       ["ADR-062"]
 		proof:      {provable: false, reason: "a property of the contract at each commit, decided by a test on every run"}
-		state:      "should"
-		roadmap:    ["item-0002"]
+		state:      "is"
+		evidence: [
+			{test: "internal/endpoint.TestSSHOrder"},
+			{test: "internal/endpoint.TestTLSCipherSuiteOrder"},
+			{test: "internal/endpoint.TestTLSGroupOrder"},
+			{test: "internal/endpoint.TestFullAlgorithmPolicy"},
+		]
 	}
 }

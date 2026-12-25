@@ -343,6 +343,8 @@ func TestReadsDeployTargetCarriesCredential(t *testing.T) {
 // with the suites and groups of the contract. Roots a test hands in replace the
 // system roots: a chain to them verifies, and with the system roots the same
 // server is refused.
+//
+// claim: C-007
 func TestSystemTransports(t *testing.T) {
 	ref := primitive.NewImageRef("images.example.com/x@sha256:" + strings.Repeat("ab", 32))
 	offered := make(chan *tls.ClientHelloInfo, 2)

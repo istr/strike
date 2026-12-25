@@ -191,6 +191,8 @@ func readOffer(t *testing.T, peer testPeer) testutil.KexInit {
 // TestUpstream_Offer reads the offer of the upstream client on the wire: the
 // lists of the contract in their order, and the host key algorithms of the
 // pinned keys alone.
+//
+// claim: C-006
 func TestUpstream_Offer(t *testing.T) {
 	ed := testSigner(t, testEd25519Key(t)).PublicKey()
 	ec := testSigner(t, testECDSAKey(t)).PublicKey()
@@ -233,6 +235,8 @@ func TestUpstream_Offer(t *testing.T) {
 // TestUpstream_OffersDeclaredAlgorithms reads the offer of the upstream client
 // of a lane that declares algorithm.ssh: the declared values alone, in the order
 // of the contract, and of the host key algorithms those of the pinned key.
+//
+// claim: C-006
 func TestUpstream_OffersDeclaredAlgorithms(t *testing.T) {
 	offer := readOffer(t, testPeer{
 		algorithm: &endpoint.Algorithm{SSH: &endpoint.SSHAlgorithm{

@@ -11,6 +11,8 @@ import (
 
 // TestFullAlgorithmPolicy checks that the full policy holds every list of the
 // contract, in its order, and passes Check.
+//
+// claim: C-010
 func TestFullAlgorithmPolicy(t *testing.T) {
 	policy := endpoint.FullAlgorithmPolicy()
 	if err := policy.Check(); err != nil {

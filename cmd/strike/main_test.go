@@ -109,6 +109,8 @@ func captureOffer() (func(*tls.ClientHelloInfo) (*tls.Config, error), <-chan *tl
 // the connection to the engine and the one to the resolver, which stands for
 // every connection of the dialer of the run, offer that group alone. The
 // resolver has a certificate the lane does not trust, so the run ends there.
+//
+// claim: C-007
 func TestCmdRunNarrowsItsConnections(t *testing.T) {
 	keepEngine, engineOffers := captureOffer()
 	engine := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

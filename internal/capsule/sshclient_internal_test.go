@@ -144,6 +144,8 @@ func TestPeerClientConfig_NoHostKeyAlgorithm(t *testing.T) {
 // configuration follows the policy: the key exchanges, ciphers and MACs, the
 // host key algorithms of a pinned RSA key, and the keys of the agent. A policy
 // that leaves out the types of the pins, and an empty one, are errors.
+//
+// claim: C-006
 func TestPeerClientConfig_NarrowedPolicy(t *testing.T) {
 	edPub, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

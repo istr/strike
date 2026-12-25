@@ -15,6 +15,9 @@ import (
 // D1, written out here apart from the contract, and against what x/crypto
 // implements. x/crypto counts hmac-sha1 among its supported algorithms, so
 // SHA-1 is checked by name as well.
+//
+// claim: C-008
+// claim: C-010
 func TestSSHOrder(t *testing.T) {
 	supported, insecure := gossh.SupportedAlgorithms(), gossh.InsecureAlgorithms()
 	signature := [][]string{
@@ -165,6 +168,9 @@ func TestSSHSignatureAlgorithmsOf(t *testing.T) {
 // tiers of ADR-062 D2, written out here apart from the contract, and against
 // the suites crypto/tls implements and does not mark insecure. crypto/tls
 // counts suites with CBC among those, so the names are checked as well.
+//
+// claim: C-008
+// claim: C-010
 func TestTLSCipherSuiteOrder(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -219,6 +225,8 @@ func TestTLSCipherSuiteOrder(t *testing.T) {
 }
 
 // TestTLSGroupOrder checks the groups against the tiers of ADR-062 D2.
+//
+// claim: C-010
 func TestTLSGroupOrder(t *testing.T) {
 	want := slices.Concat(
 		[]string{"SecP384r1MLKEM1024", "SecP256r1MLKEM768", "X25519MLKEM768"},

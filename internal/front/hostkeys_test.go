@@ -138,6 +138,8 @@ func TestNew_WithoutHostKeys(t *testing.T) {
 // TestNew_NarrowedPolicy starts a front under a narrowed policy, with the host
 // keys generated for it. Its offer on the wire holds the values the policy
 // leaves, and a client without one of them gets no handshake.
+//
+// claim: C-006
 func TestNew_NarrowedPolicy(t *testing.T) {
 	policy := endpoint.FullAlgorithmPolicy()
 	policy.SSHCipher = []endpoint.SSHCipher{endpoint.SSHCipherAes256Ctr}

@@ -916,6 +916,8 @@ func TestServe_AdmitsContractGroups(t *testing.T) {
 // group outside the contract. The handshake ends without a certificate, and the
 // mediator records the denial although crypto/tls, not the check of the
 // negotiated group, refused the client.
+//
+// claim: C-007
 func TestServe_RefusesUnadmittedGroup(t *testing.T) {
 	const sni = "peer.example.com"
 	ca := newTestCA(t)
@@ -952,6 +954,8 @@ func TestServe_RefusesUnadmittedGroup(t *testing.T) {
 // complete its own half before it sees the end of the connection, so the record
 // decides. A mediator that accepted it would look the peer up, fail, and record
 // an error instead.
+//
+// claim: C-007
 func TestServe_RefusesUnadmittedSuite(t *testing.T) {
 	const sni = "peer.example.com"
 	ca := newTestCA(t)
