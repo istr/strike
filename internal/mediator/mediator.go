@@ -21,6 +21,7 @@ import (
 	"log"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 
@@ -72,7 +73,7 @@ type ConnectionRecord struct {
 	Time     clock.Time
 	Upstream *transport.ConnectionIdentity // nil unless DecisionAllowed
 	SNI      string                        // canonicalized
-	Err      string                        // populated when DecisionError
+	Err      string                        // why; empty on DecisionAllowed and for an undeclared SNI
 	Decision Decision
 	Resolved []netip.Addr // upstream IPs from the DoT lookup; set on DecisionAllowed
 }
@@ -231,17 +232,26 @@ func (m *Mediator) handleConn(ctx context.Context, raw net.Conn) {
 	tlsConfig := m.dialer.TLSConfig()
 	tlsConfig.GetCertificate = m.getCertificate
 	tlsConfig.MinVersion = tls.VersionTLS13
+	// The handshake runs in this goroutine, so hello holds what the client
+	// offered once HandshakeContext has returned.
+	var hello *tls.ClientHelloInfo
+	transport.OnClientHello(tlsConfig, func(offer *tls.ClientHelloInfo) { hello = offer })
 	clientSide := tls.Server(raw, tlsConfig)
 	defer closer.Warn(clientSide, fmt.Sprintf("mediator[%s]: client tls", m.stepID))
 
 	handshakeCtx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
 	if err := clientSide.HandshakeContext(handshakeCtx); err != nil {
-		// getCertificate has already recorded a denial if that
-		// was the cause. Anything else (TLS protocol error,
-		// version mismatch) is a generic handshake failure that
-		// does not warrant a record (no SNI was successfully
-		// received).
+		// getCertificate has already recorded a denial if that was the cause, and
+		// a refusal by the algorithm policy is recorded here. Anything else, a
+		// TLS protocol error or a client that aborts, is a generic handshake
+		// failure and does not warrant a record.
+		if refusedByPolicy(err, hello, tlsConfig.CurvePreferences) {
+			log.Printf("WARN   mediator[%s]: client for %q refused: %v", m.stepID, hello.ServerName, err)
+			m.appendRecord(ConnectionRecord{
+				Time: clock.Wall(), SNI: canonicalizeOrEmpty(hello.ServerName), Decision: DecisionDenied, Err: err.Error(),
+			})
+		}
 		return
 	}
 
@@ -277,6 +287,24 @@ func (m *Mediator) handleConn(ctx context.Context, raw net.Conn) {
 	if err := proxyBidirectional(ctx, clientSide, upstreamConn); err != nil {
 		log.Printf("WARN   mediator[%s]: proxy %s: %v", m.stepID, sni, err)
 	}
+}
+
+// refusedByPolicy reports whether the algorithm policy ended the handshake of the
+// client that sent hello with err: the check refused the negotiated suite
+// (ADR-062 D7), or the client offers none of the admitted groups, which
+// crypto/tls refuses by an error of its own. A client that does not speak TLS
+// 1.3 fails for its version, whatever groups it offers.
+func refusedByPolicy(err error, hello *tls.ClientHelloInfo, admitted []tls.CurveID) bool {
+	if hello == nil {
+		return false
+	}
+	if errors.Is(err, transport.ErrNotAdmitted) {
+		return true
+	}
+	return slices.Contains(hello.SupportedVersions, tls.VersionTLS13) &&
+		!slices.ContainsFunc(hello.SupportedCurves, func(group tls.CurveID) bool {
+			return slices.Contains(admitted, group)
+		})
 }
 
 func (m *Mediator) getCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {

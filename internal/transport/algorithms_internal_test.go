@@ -2,6 +2,7 @@ package transport
 
 import (
 	"crypto/tls"
+	"errors"
 	"strings"
 	"testing"
 
@@ -37,8 +38,8 @@ func TestCheckAlgorithms(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Errorf("checkAlgorithms = %v, want an error containing %q", err, tt.wantErr)
+			if !errors.Is(err, ErrNotAdmitted) || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("checkAlgorithms = %v, want ErrNotAdmitted with %q", err, tt.wantErr)
 			}
 		})
 	}

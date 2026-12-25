@@ -2,11 +2,17 @@ package transport
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/istr/strike/internal/endpoint"
 )
+
+// ErrNotAdmitted is the error of a handshake that negotiated a cipher suite or a
+// group outside the algorithm policy. The error of the handshake wraps it and
+// names the value.
+var ErrNotAdmitted = errors.New("is not admitted")
 
 // TLSConfig returns the configuration every TLS connection of strike starts
 // from: it admits the suites and groups of policy (ADR-062 D2) and checks what a
@@ -42,7 +48,7 @@ func checkAlgorithms(policy endpoint.AlgorithmPolicy) func(tls.ConnectionState) 
 			suites = endpoint.WireNames(policy.TLS12CipherSuite)
 		}
 		if suite := tls.CipherSuiteName(state.CipherSuite); !slices.Contains(suites, suite) {
-			return fmt.Errorf("transport: the negotiated cipher suite %s is not admitted", suite)
+			return fmt.Errorf("transport: the negotiated cipher suite %s %w", suite, ErrNotAdmitted)
 		}
 		if state.Version < tls.VersionTLS13 && state.CurveID == 0 {
 			// A client learns the group of a full TLS 1.2 handshake only after this
@@ -50,7 +56,7 @@ func checkAlgorithms(policy endpoint.AlgorithmPolicy) func(tls.ConnectionState) 
 			return nil
 		}
 		if !slices.Contains(groupIDs(policy.TLSGroup), state.CurveID) {
-			return fmt.Errorf("transport: the negotiated group %s is not admitted", state.CurveID)
+			return fmt.Errorf("transport: the negotiated group %s %w", state.CurveID, ErrNotAdmitted)
 		}
 		return nil
 	}
@@ -97,4 +103,13 @@ func groupID(group endpoint.TLSGroup) tls.CurveID {
 		return tls.X25519
 	}
 	return 0
+}
+
+// OnClientHello makes config, of a server, call keep with what each client
+// offers, before the handshake selects a suite, a group or a certificate.
+func OnClientHello(config *tls.Config, keep func(*tls.ClientHelloInfo)) {
+	config.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		keep(hello)
+		return nil, nil
+	}
 }

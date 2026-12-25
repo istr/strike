@@ -863,7 +863,7 @@ func TestServe_CancelInterruptsInFlightProxy(t *testing.T) {
 
 // TestServe_AdmitsContractGroups connects as a step container whose client
 // offers one group at a time: every group of ADR-062 D2 completes the
-// handshake, and a group outside it completes none.
+// handshake.
 func TestServe_AdmitsContractGroups(t *testing.T) {
 	const sni = "peer.example.com"
 	ca := newTestCA(t)
@@ -910,19 +910,48 @@ func TestServe_AdmitsContractGroups(t *testing.T) {
 			}
 		})
 	}
-	t.Run("outside the contract", func(t *testing.T) {
-		if _, err := handshake(t, tls.MLKEM1024); err == nil {
-			t.Error("a client that offers MLKEM1024 alone completed the handshake")
-		}
+}
+
+// TestServe_RefusesUnadmittedGroup connects as a step container that offers one
+// group outside the contract. The handshake ends without a certificate, and the
+// mediator records the denial although crypto/tls, not the check of the
+// negotiated group, refused the client.
+func TestServe_RefusesUnadmittedGroup(t *testing.T) {
+	const sni = "peer.example.com"
+	ca := newTestCA(t)
+	peers := []mediator.PeerTrust{{Address: endpoint.Address{Host: sni}, Trust: testutil.AnchorTrust()}}
+	m, addr, _ := startMediator(t, "group-step", peers, ca, unreachableDialer(t))
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(ca.PublicCertPEM()) {
+		t.Fatal("failed to append CA cert to pool")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
+	defer cancel()
+	d := &net.Dialer{}
+	raw, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		t.Fatalf("dial mediator: %v", err)
+	}
+	conn := tls.Client(raw, &tls.Config{
+		RootCAs:          pool,
+		ServerName:       sni,
+		MinVersion:       tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{tls.MLKEM1024},
 	})
+	defer closer.Warn(conn, "test client")
+	if hsErr := conn.HandshakeContext(ctx); hsErr == nil {
+		t.Error("a client that offers MLKEM1024 alone completed the handshake")
+	}
+	checkRefusalRecord(t, m, sni, "tls: ")
 }
 
 // TestServe_RefusesUnadmittedSuite connects twice as a step container. The
 // first mediator runs under the full policy, and the client learns the suite it
 // picks. The second runs under a policy without that suite: crypto/tls picks it
-// again, and the mediator refuses the handshake. The client may complete its own
-// half before it sees the end of the connection. A mediator that accepted it
-// would look the peer up, fail, and record that before it closes.
+// again, and the mediator refuses the handshake and records why. The client may
+// complete its own half before it sees the end of the connection, so the record
+// decides. A mediator that accepted it would look the peer up, fail, and record
+// an error instead.
 func TestServe_RefusesUnadmittedSuite(t *testing.T) {
 	const sni = "peer.example.com"
 	ca := newTestCA(t)
@@ -965,7 +994,20 @@ func TestServe_RefusesUnadmittedSuite(t *testing.T) {
 	})
 	narrowed, addr, _ := startMediator(t, "narrowed-step", peers, ca, dialerWith(t, policy))
 	connect(addr)
-	if recs := narrowed.Records(); len(recs) != 0 {
-		t.Errorf("records under the narrowed policy = %+v, want none: %s is not admitted", recs, picked)
+	checkRefusalRecord(t, narrowed, sni, "cipher suite "+picked+" is not admitted")
+}
+
+// checkRefusalRecord waits for the first record of m and asserts that it is the
+// only one, a denial of the client for sni whose error contains want.
+func checkRefusalRecord(t *testing.T, m *mediator.Mediator, sni, want string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*clock.Second)
+	defer cancel()
+	recs := waitForRecords(ctx, m, 1)
+	if len(recs) != 1 {
+		t.Fatalf("records = %+v, want one", recs)
+	}
+	if rec := recs[0]; rec.Decision != mediator.DecisionDenied || rec.SNI != sni || !strings.Contains(rec.Err, want) {
+		t.Errorf("record = %+v, want a denial for %s with %q", rec, sni, want)
 	}
 }
